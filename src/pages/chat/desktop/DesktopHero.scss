@@ -1,0 +1,294 @@
+// New-chat screen and chat-opening states of the desktop host. Shared
+// primitives (--d-* tokens, .d-dot, .d-spinner, .d-btn) come from
+// src/desktop/desktop.scss, imported by DesktopIcon.tsx.
+
+.d-hero-head {
+    width: 100%;
+    max-width: 44em;
+    margin: 0 auto;
+    text-align: center;
+    color: var(--d-fg);
+    animation: d-rise-in 0.28s ease-out;
+
+    .d-hero-mark {
+        display: flex;
+        justify-content: center;
+        margin-bottom: 12px;
+
+        .welcome-logo-icon {
+            display: inline-block;
+            width: 44px;
+            height: 44px;
+            opacity: 0.9;
+            background-color: var(--eca-logo-fg, #f8f8f8);
+            -webkit-mask-size: contain;
+                    mask-size: contain;
+            -webkit-mask-repeat: no-repeat;
+                    mask-repeat: no-repeat;
+            -webkit-mask-position: center;
+                    mask-position: center;
+        }
+    }
+
+    .d-hero-title {
+        font-family: var(--d-font-brand);
+        font-weight: 600;
+        font-size: 27px;
+        letter-spacing: 0.01em;
+        margin: 0 0 6px;
+        color: var(--d-fg);
+    }
+
+    .d-hero-target {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        color: var(--d-fg-muted);
+        font-size: 13.5px;
+        margin-bottom: 18px;
+
+        .path {
+            font-family: var(--d-font-mono);
+            font-size: 12px;
+            color: var(--d-fg-subtle);
+        }
+    }
+
+    .d-ws-picker {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 8px;
+        border: 1px solid var(--d-border-strong);
+        background: var(--d-bg-panel);
+        color: var(--d-fg);
+        font-family: inherit;
+        font-weight: 600;
+        font-size: 13.5px;
+        cursor: pointer;
+
+        &:hover { background: var(--d-bg-panel-2); }
+        .ws-ico { position: relative; display: inline-flex; color: var(--d-fg-muted); }
+        .ws-ico .d-dot {
+            position: absolute;
+            right: -2px;
+            bottom: -1px;
+            width: 6px;
+            height: 6px;
+            box-shadow: 0 0 0 1.5px var(--d-bg-panel);
+        }
+    }
+
+    .d-hero-status {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        margin: -6px 0 14px;
+        font-size: 12.5px;
+        color: var(--d-warn);
+
+        &.failed { color: var(--d-danger); }
+        &.sleeping { color: var(--d-fg-muted); }
+        a { color: var(--d-accent); cursor: pointer; }
+        a:hover { text-decoration: underline; }
+    }
+}
+
+// Light theme: the dark-mode logo fade would wash the teal out.
+html[data-theme="light"] .d-hero-head .d-hero-mark .welcome-logo-icon { opacity: 1; }
+
+.d-hero-extras {
+    width: 100%;
+    max-width: 44em;
+    margin: 0 auto;
+    padding: 0 0.6em;
+    box-sizing: border-box;
+    color: var(--d-fg);
+    animation: d-rise-in 0.28s ease-out;
+
+    .d-suggestions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        margin: 12px 0 24px;
+    }
+
+    .d-suggestion {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 15px;
+        border: 1px solid var(--d-border);
+        background: none;
+        font-family: inherit;
+        font-size: 12.5px;
+        color: var(--d-fg-muted);
+        cursor: pointer;
+
+        &:hover { color: var(--d-fg); background: var(--d-bg-hover); border-color: var(--d-border-strong); }
+    }
+
+    .d-continue-head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--d-fg-subtle);
+        padding: 0 10px 8px;
+
+        a {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            margin-left: auto;
+            text-transform: none;
+            letter-spacing: 0;
+            font-weight: 500;
+            font-size: 12px;
+            color: var(--d-accent);
+            cursor: pointer;
+        }
+        a:hover { text-decoration: underline; }
+        kbd {
+            font-family: inherit;
+            font-size: 10.5px;
+            line-height: 1;
+            color: var(--d-fg-subtle);
+            padding: 2px 5px;
+            border-radius: 4px;
+            border: 1px solid var(--d-border-strong);
+        }
+    }
+
+    .d-continue-list { display: flex; flex-direction: column; gap: 1px; }
+
+    .d-cont-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 9px;
+        border: 0;
+        background: none;
+        text-align: left;
+        width: 100%;
+        font-family: inherit;
+        color: var(--d-fg);
+        cursor: pointer;
+
+        &:hover { background: var(--d-bg-hover); }
+        .ic {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: var(--d-bg-panel-2);
+            border: 1px solid var(--d-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--d-fg-subtle);
+            flex-shrink: 0;
+            .approval { color: var(--d-approval); }
+        }
+        .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .t { font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .s { font-size: 11.5px; color: var(--d-fg-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .go { color: var(--d-fg-subtle); opacity: 0; transition: opacity 0.12s ease; display: inline-flex; }
+        &:hover .go { opacity: 1; }
+    }
+}
+
+// The new-chat screen is one column — header, composer, extras —
+// centred vertically between the base hero layout's two flexible
+// spacers (the messages area and `::after`). When the window is too
+// short the column scrolls as a whole instead of clipping the header;
+// the top bar stays put.
+.chat-container.desktop.hero-mode {
+    overflow-y: auto;
+
+    > .desktop-topbar {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--d-bg);
+    }
+    > .messages-wrapper {
+        flex: 1 0 auto;
+        min-height: auto;
+    }
+    > .messages-wrapper > .messages-container:has(> .welcome-message:only-child) {
+        flex: 1 0 auto;
+        overflow: visible;
+    }
+    > .prompt-area,
+    > .d-hero-extras {
+        flex-shrink: 0;
+    }
+}
+
+// Short windows: keep the composer reachable.
+@media (max-height: 620px) {
+    .d-hero-extras .d-continue { display: none; }
+    .d-hero-head .d-hero-mark { display: none; }
+}
+
+.d-state-card {
+    max-width: 480px;
+    margin: 10vh auto 0;
+    padding: 28px;
+    text-align: center;
+    color: var(--d-fg);
+    animation: d-rise-in 0.28s ease-out;
+
+    .state-ico {
+        width: 52px;
+        height: 52px;
+        border-radius: 14px;
+        margin: 0 auto 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--d-bg-panel-2);
+        border: 1px solid var(--d-border);
+        color: var(--d-fg-muted);
+    }
+    &.failed .state-ico {
+        color: var(--d-danger);
+        background: color-mix(in srgb, var(--d-danger) 9%, transparent);
+        border-color: color-mix(in srgb, var(--d-danger) 25%, transparent);
+    }
+    &.quiet {
+        .state-ico { background: none; border: 0; }
+        p { margin: 0; }
+    }
+    h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; color: var(--d-fg); }
+    p { margin: 0 0 18px; color: var(--d-fg-muted); line-height: 1.55; }
+    .err {
+        text-align: left;
+        font-family: var(--d-font-mono);
+        font-size: 12px;
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: var(--d-code-bg);
+        border: 1px solid var(--d-border);
+        margin-bottom: 18px;
+        color: var(--d-fg);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+    .row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+    .d-progress { width: 260px; margin: 6px auto 8px; }
+    .step { font-size: 12.5px; color: var(--d-fg-muted); font-variant-numeric: tabular-nums; }
+}

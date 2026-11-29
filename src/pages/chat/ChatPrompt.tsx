@@ -16,6 +16,9 @@ import './ChatPrompt.scss';
 import { ChatAgent, ChatCommand } from "../../protocol";
 import { editorReadInput } from "../../redux/thunks/editor";
 import { setImagePreview } from "../../imagePreviews";
+import { desktopAction, isDesktop } from "../../desktop/link";
+import { selectCurrentWorkspace } from "../../redux/slices/desktop";
+import { DesktopComposerBar, DesktopQueueLine } from "./desktop/DesktopComposer";
 
 interface ChatPromptProps {
     enabled: boolean,
@@ -33,6 +36,12 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     const [shake, setShake] = useState(false);
     const inputCompleting = commandCompleting || fileCompleting;
     const dispatch = useEcaDispatch();
+    // Desktop host: labelled pickers row, and prompts typed while the
+    // workspace's server is asleep or starting are queued until it's
+    // ready (sending wakes a sleeping one).
+    const desktop = isDesktop();
+    const workspace = useSelector(selectCurrentWorkspace);
+    const queueUntilReady = desktop && !enabled && workspace?.status !== 'failed';
 
     // The prompt draft lives in redux (per chat) rather than local state
     // so unsent text survives ChatPrompt unmounts — e.g. navigating to
@@ -85,7 +94,8 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     const chatMessagesEmpty = useSelector((state: State) => (state.chat.chats[chatId]?.messages?.length ?? 0) === 0);
     const resumableChats = useSelector((state: State) => state.chat.resumableChats);
     const isResumableSlot = chatIsEmpty && chatMessagesEmpty;
-    const showResumeHint = enabled && isResumableSlot && !currentProgress && (resumableChats?.length ?? 0) > 0;
+    // Desktop lists the workspace's chats on the new-chat screen instead.
+    const showResumeHint = !desktop && enabled && isResumableSlot && !currentProgress && (resumableChats?.length ?? 0) > 0;
 
     // ECA server init-progress line (eca-emacs parity). When the server
     // is still starting up, we prefer this live "N/M · title" over the
@@ -127,7 +137,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     // stays hidden). Re-fires on `chatId` change so a brand-new "+"
     // chat picks up a fresh list.
     useEffect(() => {
-        if (enabled && isResumableSlot) {
+        if (!desktop && enabled && isResumableSlot) {
             dispatch(listChats());
         }
     }, [enabled, isResumableSlot, chatId]);
@@ -140,6 +150,15 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
             dispatch(sendPrompt({ prompt: nextPrompt, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
         }
     }, [loading]);
+
+    // Desktop: send what was queued while the server wasn't ready, once
+    // it is (and its config — the agent — has arrived).
+    useEffect(() => {
+        if (!desktop || !enabled || loading || !selectedAgent || pendingPrompts.length === 0) return;
+        const nextPrompt = pendingPrompts[0];
+        dispatch(dequeuePendingPrompt(chatId));
+        dispatch(sendPrompt({ prompt: nextPrompt, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
+    }, [enabled, selectedAgent, chatId]);
 
     const sendPromptValue = () => {
         const prompt = promptValue.trim();
@@ -175,6 +194,27 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
             dispatch(enqueuePendingPrompt({ chatId, prompt }));
             setPromptValue('');
         }
+    }
+
+    // Desktop, server not ready: queue the prompt (sent by the effect
+    // above once it is) and wake the workspace if it's asleep.
+    const queueUntilServerReady = () => {
+        const prompt = promptValue.trim();
+        if (!prompt || inputCompleting || !queueUntilReady) return;
+        dispatch(pushPromptHistory(prompt));
+        setHistoryIndex(-1);
+        setDraftPrompt('');
+        dispatch(enqueuePendingPrompt({ chatId, prompt }));
+        setPromptValue('');
+        if (workspace?.status === 'sleeping') {
+            desktopAction('wake', { workspaceId: workspace.id });
+        }
+    }
+
+    const shakePrompt = () => {
+        setShake(true);
+        // Duration matches the prompt-shake keyframes in ChatPrompt.scss.
+        window.setTimeout(() => setShake(false), 320);
     }
 
     const handleModelChanged = (newModel: string) => {
@@ -218,6 +258,15 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         //   1. Cancel a pending askQuestion (both select-option and answer mode).
         //   2. Stop an in-flight generation.
         //   3. Blur the textarea so window-level shortcuts work.
+        //
+        // Desktop: with a tool call waiting for approval and nothing typed,
+        // Enter / Shift+Enter / Esc answer the approval card (its document
+        // key listener) instead of sending, stopping or blurring.
+        const approvalKey = e.key === "Enter" ? !e.ctrlKey && !e.metaKey && !e.altKey : e.key === "Escape";
+        if (desktop && waitingApproval && approvalKey && !promptValue.trim() && !inputCompleting && !isQuestionPending) {
+            return;
+        }
+
         if (e.key === "Escape" && !inputCompleting) {
             if (isQuestionPending || isAnswerMode) {
                 dispatch(cancelQuestion({ chatId }));
@@ -240,11 +289,22 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         // newline (the textarea's default behavior). This single branch
         // swallows Enter + any modifier (plain, Shift, Ctrl, Meta) and
         // triggers a short shake on the prompt card as passive feedback.
+        //
+        // Desktop: Shift+Enter still adds a line, and Enter queues the
+        // prompt until the server is ready (shakes only when it failed).
+        if (desktop && !enabled && e.key === "Enter") {
+            if (e.shiftKey) return;
+            e.preventDefault();
+            if (queueUntilReady && promptValue.trim() && !inputCompleting) {
+                queueUntilServerReady();
+            } else {
+                shakePrompt();
+            }
+            return;
+        }
         if (!enabled && e.key === "Enter") {
             e.preventDefault();
-            setShake(true);
-            // Duration matches the prompt-shake keyframes in ChatPrompt.scss.
-            window.setTimeout(() => setShake(false), 320);
+            shakePrompt();
             return;
         }
 
@@ -405,11 +465,30 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         ? "Answer>"
         : isQuestionPending
             ? "Select an option above..."
-            : selectedAgent === 'plan'
-                ? "Plan, research, explore..."
-                : selectedAgent === 'code'
-                    ? "Code, ask, build..."
-                    : "Ask, plan, build...";
+            : desktop
+                ? (waitingApproval
+                    ? "Waiting for your approval above…"
+                    : loading
+                        ? "Steer ECA, or queue a follow-up…"
+                        : `${selectedAgent === 'plan' ? 'Plan, research, explore…' : 'Code, ask, build…'}   @ adds context · / for commands`)
+                : selectedAgent === 'plan'
+                    ? "Plan, research, explore..."
+                    : selectedAgent === 'code'
+                        ? "Code, ask, build..."
+                        : "Ask, plan, build...";
+
+    // Desktop composer row.
+    const desktopCanSend = !inputCompleting && !!promptValue.trim() && (!isQuestionPending || isAnswerMode)
+        && (enabled || queueUntilReady);
+    const desktopSend = () => {
+        if (enabled) sendPromptValue();
+        else queueUntilServerReady();
+        inputRef.current?.focus();
+    };
+    const cancelPendingPrompts = () => {
+        pendingPrompts.forEach(() => dispatch(dequeuePendingPrompt(chatId)));
+        inputRef.current?.focus();
+    };
 
     return (
         <motion.div
@@ -506,7 +585,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 disabled={isQuestionPending && !isAnswerMode}
                 aria-label={isAnswerMode ? "Answer question" : "Chat prompt"}
             />
-            {enabled && (
+            {!desktop && enabled && (
                 <div className="toolbar">
                     <SelectBox
                         id="select-agent"
@@ -531,7 +610,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                     />
                 </div>
             )}
-            {!enabled && (
+            {!desktop && !enabled && (
                 // Inline "waiting for server" hint shown in place of the
                 // toolbar. Gives users who are already focused on the
                 // prompt a local explanation for why Enter is inert —
@@ -587,20 +666,50 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                     </button>
                 </div>
             )}
-            {pendingPrompts.length > 0 && (
-                <div className="queue-indicator">Queued: {pendingPrompts.length} message{pendingPrompts.length > 1 ? 's' : ''}</div>
+            {desktop ? (
+                <>
+                    {pendingPrompts.length > 0 && (
+                        <DesktopQueueLine count={pendingPrompts.length} waitingForServer={!enabled} onCancel={cancelPendingPrompts} />
+                    )}
+                    <DesktopComposerBar
+                        chatId={chatId}
+                        enabled={enabled}
+                        loading={loading}
+                        approvalKeys={waitingApproval && !promptValue.trim()}
+                        agents={agents}
+                        models={models}
+                        variants={variants}
+                        selectedAgent={selectedAgent}
+                        selectedModel={selectedModel}
+                        selectedVariant={selectedVariant}
+                        onAgent={handleAgentChanged}
+                        onModel={handleModelChanged}
+                        onVariant={(variant) => dispatch(setChatSelection({ chatId, variant }))}
+                        canSend={desktopCanSend}
+                        showStop={loading && !promptValue.trim()}
+                        onSend={desktopSend}
+                        onStop={onStop}
+                        focusInput={() => inputRef.current?.focus()}
+                    />
+                </>
+            ) : (
+                <>
+                    {pendingPrompts.length > 0 && (
+                        <div className="queue-indicator">Queued: {pendingPrompts.length} message{pendingPrompts.length > 1 ? 's' : ''}</div>
+                    )}
+                    <div className="spacing"></div>
+                    <div className="send">
+                        <i
+                            onClick={sendDisabled ? undefined : sendPromptValue}
+                            className={`codicon codicon-send${sendDisabled ? ' disabled' : ''}`}
+                            role="button"
+                            aria-label="Send message"
+                            aria-disabled={sendDisabled}
+                            tabIndex={sendDisabled ? -1 : 0}
+                        />
+                    </div>
+                </>
             )}
-            <div className="spacing"></div>
-            <div className="send">
-                <i
-                    onClick={sendDisabled ? undefined : sendPromptValue}
-                    className={`codicon codicon-send${sendDisabled ? ' disabled' : ''}`}
-                    role="button"
-                    aria-label="Send message"
-                    aria-disabled={sendDisabled}
-                    tabIndex={sendDisabled ? -1 : 0}
-                />
-            </div>
         </motion.div>
     );
 });

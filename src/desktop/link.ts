@@ -1,0 +1,231 @@
+// In-page link with the eca-desktop shell.
+//
+// On the desktop host the webview shares its document with the desktop
+// shell (sidebar, menus, toasts), so the desktop-only chrome talks to it
+// through window CustomEvents rather than the editor transport:
+//
+//   shell → webview
+//     eca-desktop:state        DesktopState (workspaces, chats, selection)
+//     eca-desktop:menu-result  { requestId, id | null } answering a `menu` action
+//     eca-desktop:rename-top   { chatId } start renaming in the top bar
+//   webview → shell
+//     eca-desktop:request-state  ask for the state (on mount)
+//     eca-desktop:action         { type, ...data }
+//
+// Mirror of eca-desktop/src/renderer/shell/webview-link.ts — keep in sync.
+// Nothing here runs on other hosts: callers gate on `isDesktop()`.
+
+import { editorName } from '../util';
+
+export type DesktopWorkspaceStatus = 'sleeping' | 'starting' | 'running' | 'failed';
+
+export interface DesktopWorkspace {
+    id: string;
+    name: string;
+    path: string;
+    status: DesktopWorkspaceStatus;
+    progress: { label: string; n: number; total: number } | null;
+    error: { title: string; detail: string } | null;
+    serverVersion: string | null;
+}
+
+/** App preferences (eca-desktop's preferences-store.ts). Unset = default. */
+export interface DesktopPrefs {
+    /** `dark` | `light` | `system` | `custom:<id>` (a user theme). */
+    theme?: string;
+    accent?: string;
+    uiFont?: string;
+    codeFont?: string;
+    chatWidth?: 'comfortable' | 'wide' | 'full';
+    density?: 'comfortable' | 'compact';
+    notifyFinished?: boolean;
+    notifyApproval?: boolean;
+    systemNotifications?: boolean;
+    startupRestore?: 'restore' | 'restore-new' | 'empty';
+    autoSleepMinutes?: number;
+    maxAwakeWorkspaces?: number;
+    deleteMode?: 'undo' | 'confirm';
+    serverBinaryPath?: string;
+    resolveShellEnv?: boolean;
+    shellEnvResolutionTimeoutMs?: number;
+    [key: string]: unknown;
+}
+
+export interface DesktopRecent {
+    uri: string;
+    name: string;
+    path: string;
+    chatCount: number;
+    inSidebar: boolean;
+}
+
+export interface DesktopChat {
+    id: string;
+    workspaceId: string;
+    title: string;
+    status: 'idle' | 'running' | 'approval';
+    updatedAt: number;
+    pinned: boolean;
+    archived: boolean;
+    unread: boolean;
+    draft: boolean;
+    messageCount?: number;
+    model?: string;
+}
+
+/** A user theme from ~/.config/eca-desktop/themes (eca-desktop's themes.ts). */
+export interface DesktopTheme {
+    id: string;
+    name: string;
+    base: 'dark' | 'light';
+    preview: { background: string; sidebar: string; line: string; foreground: string; accent: string };
+    /** Why the file can't be used. */
+    error?: string;
+    /** Keys of the file that were ignored (the rest applies). */
+    warnings?: string[];
+}
+
+export interface DesktopState {
+    platform: 'mac' | 'win' | 'linux';
+    appVersion: string | null;
+    activeWorkspaceId: string | null;
+    selectedId: string | null;
+    prefs: DesktopPrefs;
+    recents: DesktopRecent[];
+    workspaces: DesktopWorkspace[];
+    chats: DesktopChat[];
+    themes?: DesktopTheme[];
+    themesDir?: string;
+}
+
+export const isDesktop = (): boolean => editorName() === 'desktop';
+
+/** Ask the shell to do something (open a chat, a menu, the palette…). */
+export function desktopAction(type: string, data: Record<string, unknown> = {}): void {
+    window.dispatchEvent(new CustomEvent('eca-desktop:action', { detail: { ...data, type } }));
+}
+
+export interface AnchorRect {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
+
+export function rectOf(el: Element): AnchorRect {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+}
+
+/** Item of a shell menu. `icon` is a shell icon name (lucide-style). */
+export interface ShellMenuItem {
+    id?: string;
+    label?: string;
+    desc?: string;
+    icon?: string;
+    right?: string;
+    kbd?: string;
+    checked?: boolean;
+    disabled?: boolean;
+    danger?: boolean;
+    header?: string;
+    sep?: boolean;
+    /** Extra text the menu's filter box matches. */
+    search?: string;
+}
+
+export interface ShellMenuOptions {
+    side?: 'top' | 'bottom';
+    align?: 'start' | 'end';
+    width?: number;
+    /** Placeholder of a filter box at the top of the menu. */
+    search?: string;
+    /** Leading check column (radio-like menus). */
+    checks?: boolean;
+}
+
+let menuSeq = 0;
+const pendingMenus = new Map<number, (id: string | null) => void>();
+// Clicking the trigger of an open menu closes it (the shell closes menus
+// on any outside mousedown): ignore the click that follows that close.
+const closedAt = new WeakMap<Element, number>();
+let openTrigger: Element | null = null;
+let listeningForMenus = false;
+
+function listenForMenuResults(): void {
+    if (listeningForMenus) return;
+    listeningForMenus = true;
+    window.addEventListener('eca-desktop:menu-result', (ev) => {
+        const { requestId, id } = (ev as CustomEvent<{ requestId: number; id: string | null }>).detail ?? {};
+        const resolve = pendingMenus.get(requestId);
+        if (!resolve) return;
+        pendingMenus.delete(requestId);
+        resolve(id ?? null);
+    });
+}
+
+/**
+ * Open one of the shell's menus next to `trigger`. Resolves with the
+ * chosen item's id, or null when the menu was dismissed.
+ */
+export function shellMenu(trigger: Element, items: ShellMenuItem[], opts: ShellMenuOptions = {}): Promise<string | null> {
+    listenForMenuResults();
+    const last = closedAt.get(trigger);
+    if (last !== undefined && Date.now() - last < 300) {
+        closedAt.delete(trigger);
+        return Promise.resolve(null);
+    }
+    const requestId = ++menuSeq;
+    openTrigger = trigger;
+    return new Promise((resolve) => {
+        pendingMenus.set(requestId, (id) => {
+            if (openTrigger === trigger) {
+                closedAt.set(trigger, Date.now());
+                openTrigger = null;
+            }
+            resolve(id);
+        });
+        desktopAction('menu', { requestId, anchor: rectOf(trigger), items, ...opts });
+    });
+}
+
+/** Subscribe to a shell → webview event; returns the unsubscribe function. */
+export function onShellEvent<T>(name: 'eca-desktop:state' | 'eca-desktop:rename-top', handler: (detail: T) => void): () => void {
+    const listener = (ev: Event) => handler((ev as CustomEvent<T>).detail);
+    window.addEventListener(name, listener);
+    return () => window.removeEventListener(name, listener);
+}
+
+export function requestDesktopState(): void {
+    window.dispatchEvent(new CustomEvent('eca-desktop:request-state'));
+}
+
+/**
+ * Whether a document-level approval shortcut (Enter / Shift+Enter / Esc
+ * answering a pending tool call) must be ignored on the desktop host:
+ * the key was already handled (the composer sent or stopped, a shell
+ * menu used it), or it was typed in the shell's own UI (sidebar, menus,
+ * dialogs), in a text field, or in a composer that has text.
+ */
+export function approvalKeyBlocked(e: KeyboardEvent): boolean {
+    if (!isDesktop()) return false;
+    if (e.defaultPrevented) return true;
+    const t = e.target;
+    if (!(t instanceof Element)) return false;
+    if (t.closest('#sidebar, #empty-state, #sh-layer')) return true;
+    if (t instanceof HTMLInputElement || t instanceof HTMLSelectElement) return true;
+    if (t instanceof HTMLTextAreaElement) return t.value.trim() !== '';
+    // Enter on a focused button or link activates that instead.
+    if (e.key === 'Enter' && t.closest('button, a, [role="button"]')) return true;
+    return t instanceof HTMLElement && t.isContentEditable;
+}
+
+/** Platform-aware shortcut label: "Mod+Shift+K" → "⌘⇧K" / "Ctrl+Shift+K". */
+export function keyLabel(combo: string, platform: DesktopState['platform'] | undefined): string {
+    const mac = platform === 'mac';
+    const map: Record<string, string> = mac
+        ? { Mod: '⌘', Ctrl: '⌃', Shift: '⇧', Alt: '⌥', Enter: '↩', Esc: 'Esc' }
+        : { Mod: 'Ctrl', Ctrl: 'Ctrl', Shift: 'Shift', Alt: 'Alt', Enter: 'Enter', Esc: 'Esc' };
+    const parts = combo.split('+').map((p) => map[p] ?? p);
+    return mac ? parts.join('') : parts.join('+');
+}

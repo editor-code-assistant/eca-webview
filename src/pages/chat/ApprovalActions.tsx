@@ -1,10 +1,17 @@
 import { motion, AnimatePresence, useMotionValue, useTransform } from 'framer-motion';
+import { isDesktop } from '../../desktop/link';
 import { ToolCallDetails } from '../../protocol';
 import './ApprovalActions.scss';
+import { DesktopApprovalRow } from './desktop/DesktopApproval';
 
 interface ApprovalActionsProps {
     waitingApproval: boolean;
     details?: ToolCallDetails;
+    /**
+     * Chat of a top-level tool call. On the desktop host it enables
+     * "Approve all in this chat" (switches the chat to trust mode).
+     */
+    chatId?: string;
     onApprove: () => void;
     onApproveAndRemember: () => void;
     onReject: () => void;
@@ -20,7 +27,7 @@ const SWIPE_THRESHOLD = 80;
  * Mobile (≤767px): swipeable pill (RIGHT = approve, LEFT = reject)
  * with a compact "Accept & remember" link below.
  */
-export function ApprovalActions({ waitingApproval, details, onApprove, onApproveAndRemember, onReject }: ApprovalActionsProps) {
+export function ApprovalActions({ waitingApproval, details, chatId, onApprove, onApproveAndRemember, onReject }: ApprovalActionsProps) {
     const x = useMotionValue(0);
 
     // Shell command breakdowns: only the keys that would be newly remembered —
@@ -69,6 +76,33 @@ export function ApprovalActions({ waitingApproval, details, onApprove, onApprove
 
         // Below threshold → pill snaps back automatically via dragSnapToOrigin
     };
+
+    // Desktop host: one row of labelled actions (see DesktopApproval).
+    if (isDesktop()) {
+        return (
+            <AnimatePresence>
+                {waitingApproval && (
+                    <motion.div
+                        className="approval-actions d-approval"
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        transition={{ duration: 0.18, ease: 'easeOut' }}
+                        style={{ overflow: 'hidden' }}
+                    >
+                        <DesktopApprovalRow
+                            chatId={chatId}
+                            hideRemember={hideRemember}
+                            rememberKeys={rememberKeys}
+                            onApprove={onApprove}
+                            onApproveAndRemember={onApproveAndRemember}
+                            onReject={onReject}
+                        />
+                    </motion.div>
+                )}
+            </AnimatePresence>
+        );
+    }
 
     return (
         <AnimatePresence>

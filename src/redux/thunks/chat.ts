@@ -1,4 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
+import { isDesktop } from "../../desktop/link";
 import { webviewSend, webviewSendAndGet } from "../../hooks";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
 import { ChatContext, ChatSummary } from "../../protocol";
@@ -31,7 +32,11 @@ export const sendPrompt = createAsyncThunk<void, { chatId: string, prompt: strin
         dispatch(incRequestId(chatId));
 
         const contexts = state.chat.chats[chatId].addedContexts;
-        const trust = state.server.trust;
+        // Desktop host: the chat's own trust (what its composer pill shows)
+        // wins over the session mirror. Other hosts send the session value.
+        const trust = isDesktop()
+            ? state.chat.chats[chatId].trust ?? state.server.trust
+            : state.server.trust;
 
         webviewSend('chat/userPrompt',
             {

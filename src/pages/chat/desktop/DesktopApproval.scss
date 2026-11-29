@@ -1,0 +1,47 @@
+// Desktop approval card. Tokens and .d-btn come from
+// src/desktop/desktop.scss (imported by DesktopIcon.tsx).
+
+// Full-width, approval-tinted card while the tool call waits. Beats the
+// chip/card styles of eca-desktop's theme.css (same document).
+:root[data-editor="desktop"] .tool-call-card.d-approval-card {
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    margin: 8px 0;
+    border: 1px solid color-mix(in srgb, var(--d-approval) 42%, var(--d-border));
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--d-approval) 5%, var(--d-bg-panel));
+    box-shadow: none;
+    overflow: hidden;
+
+    > .tool-call-card-header { opacity: 1; padding: 0.5em 14px; }
+    > .tool-call-card-body { padding: 0 14px 10px; }
+}
+
+.d-ap-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--d-approval) 20%, var(--d-border));
+    font-size: 13px;
+    color: var(--d-fg-muted);
+
+    .d-icon { color: var(--d-approval); }
+    b { color: var(--d-approval); font-weight: 600; }
+    .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+}
+
+.approval-actions.d-approval { padding: 0; }
+
+.d-ap-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 14px;
+    border-top: 1px solid color-mix(in srgb, var(--d-approval) 18%, var(--d-border));
+    background: color-mix(in srgb, var(--d-approval) 3%, transparent);
+
+    .d-ap-spacer { flex: 1; }
+}

@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { TooltipRefProps } from "react-tooltip";
+import { isDesktop } from "../../desktop/link";
 import { ChatCommand } from "../../protocol";
 import { State, useEcaDispatch } from "../../redux/store";
 import { queryCommands } from "../../redux/thunks/chat";
@@ -45,6 +46,10 @@ export const ChatCommands = memo(({ chatId, input, onCommandSelected, onCompleti
 
     const promptValue = input?.value;
     const query = promptValue?.substring(1) || '';
+    // Desktop host: nothing to pick (no match, or no server to ask — a
+    // sleeping workspace) means no popup, and Enter sends the prompt as
+    // typed. Other hosts keep the popup (and swallow Enter) while typing.
+    const visible = show && (!isDesktop() || (!!commands && commands.length > 0));
 
     useEffect(() => {
         if (isCommand(input)) {
@@ -56,14 +61,14 @@ export const ChatCommands = memo(({ chatId, input, onCommandSelected, onCompleti
     }, [promptValue]);
 
     useEffect(() => {
-        if (show) {
+        if (visible) {
             openPopupRef.current?.open({ anchorSelect: '.prompt-area .field', });
             onCompleting(true);
         } else {
             openPopupRef.current?.close();
             onCompleting(false);
         }
-    }, [show]);
+    }, [visible]);
 
     const selectCommand = (command: ChatCommand, event: any) => {
         setShow(false);
@@ -120,7 +125,7 @@ export const ChatCommands = memo(({ chatId, input, onCommandSelected, onCompleti
         // treated the next Enter as a command selection.
     }, [input, show, commands, selectedIndex, onCommandSelected]);
 
-    return show ? (
+    return visible ? (
         <ToolTip
             ref={openPopupRef}
             delayHide={0}

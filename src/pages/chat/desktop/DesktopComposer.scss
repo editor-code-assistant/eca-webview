@@ -1,0 +1,139 @@
+// Desktop composer row (pickers, approval mode, hint, send) and the
+// notes around the composer. Tokens and .d-* primitives come from
+// src/desktop/desktop.scss (imported by DesktopIcon.tsx).
+
+.d-cmp-bar {
+    // The hint and labels give way first when the composer is narrow.
+    container: d-cmp / inline-size;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    flex-basis: 100%;
+    min-width: 0;
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--d-fg-muted);
+
+    button { font-family: inherit; }
+}
+
+.d-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 7px;
+    border-radius: 6px;
+    border: 0;
+    background: none;
+    font-size: 12px;
+    color: var(--d-fg-muted);
+    white-space: nowrap;
+    max-width: 210px;
+    min-width: 0;
+    // The hint gives way first; labels truncate only past max-width.
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+
+    .lbl { overflow: hidden; text-overflow: ellipsis; }
+    .k { color: var(--d-fg-subtle); }
+    .chev { opacity: 0.6; }
+
+    &:hover:not(:disabled):not(.disabled) { background: var(--d-bg-hover); color: var(--d-fg); }
+    &:disabled, &.disabled { opacity: 0.5; cursor: default; }
+    &.attention { color: var(--d-approval); }
+    &.trust {
+        color: var(--d-approval);
+        background: color-mix(in srgb, var(--d-approval) 11%, transparent);
+        &:hover { background: color-mix(in srgb, var(--d-approval) 17%, transparent); color: var(--d-approval); }
+    }
+}
+
+.d-cmp-sep { width: 1px; height: 14px; background: var(--d-border-strong); margin: 0 3px; flex-shrink: 0; }
+.d-cmp-spacer { flex: 1; min-width: 6px; }
+
+.d-cmp-hint {
+    font-size: 11px;
+    color: var(--d-fg-subtle);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+    margin-right: 6px;
+}
+
+.d-cmp-send,
+.d-cmp-stop {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    border: 0;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--d-accent-strong);
+    color: #fff;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background 0.12s ease, opacity 0.12s ease;
+}
+.d-cmp-send:hover:not(:disabled) { background: var(--d-accent); }
+.d-cmp-send:disabled { background: var(--d-bg-active); color: var(--d-fg-subtle); cursor: default; }
+.d-cmp-stop { background: var(--d-fg); color: var(--d-bg); }
+.d-cmp-stop:hover { opacity: 0.85; }
+
+@container d-cmp (max-width: 640px) {
+    .d-cmp-hint { display: none; }
+}
+@container d-cmp (max-width: 470px) {
+    .d-pill .k { display: none; }
+    .d-pill { max-width: 128px; }
+}
+
+.d-cmp-queue {
+    width: 100%;
+    flex-basis: 100%;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 2px 0;
+    font-size: 11.5px;
+    color: var(--d-fg-muted);
+
+    a { color: var(--d-accent); cursor: pointer; }
+    a:hover { text-decoration: underline; }
+}
+
+// Same column as the composer (eca-desktop's theme.css caps both at
+// --sh-chat-w, 52em of the inherited font size by default), text aligned
+// with the prompt's.
+.d-dock-note {
+    width: 100%;
+    max-width: var(--sh-chat-w, 52em);
+    margin: 0 auto 6px;
+    padding: 0 1em;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--d-fg-muted);
+
+    > * { font-size: 12px; }
+    a { color: var(--d-accent); cursor: pointer; white-space: nowrap; }
+    a:hover { text-decoration: underline; }
+    .sub { color: var(--d-fg-subtle); font-variant-numeric: tabular-nums; }
+    &.failed { color: var(--d-danger); }
+}
+
+// The prompt grows with its text up to ~40% of the window, then
+// scrolls (#10 / #19). The base style never caps it.
+[data-editor="desktop"] .prompt-area .field {
+    max-height: 40vh;
+    overflow-y: auto;
+}
+[data-editor="desktop"] .prompt-area.hero .field {
+    min-height: 2.6em;
+}

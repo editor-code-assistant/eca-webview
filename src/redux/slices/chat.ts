@@ -143,6 +143,12 @@ export interface Chat {
      */
     resuming?: boolean,
     /**
+     * Set once the host announced the chat (`chat/opened`, live or
+     * replayed): its content, if any, follows. Lets the desktop host
+     * tell a sidebar chat still being opened from one that is empty.
+     */
+    opened?: boolean,
+    /**
      * Set by the `rollbackChat` / `addFlag` thunks right before the
      * request is sent: the server answers those with a `chat/cleared`
      * followed by a full replay of the kept messages. While `true` the
@@ -766,9 +772,13 @@ export const chatSlice = createSlice({
                     addedContexts: defaultContexts,
                     pendingPrompts: [],
                     isEmpty: true,
+                    opened: true,
                 } as Chat;
-            } else if (title) {
-                state.chats[chatId].title = title;
+            } else {
+                state.chats[chatId].opened = true;
+                if (title) {
+                    state.chats[chatId].title = title;
+                }
             }
         },
         selectChat: (state, action) => {

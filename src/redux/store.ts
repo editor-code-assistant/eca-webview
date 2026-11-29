@@ -6,6 +6,7 @@ import { jobsSlice } from "./slices/jobs";
 import { logsSlice } from "./slices/logs";
 import { useDispatch } from "react-redux";
 import { chatSlice } from "./slices/chat";
+import { desktopSlice } from "./slices/desktop";
 
 const reducers = combineReducers({
     mcp: mcpSlice.reducer,
@@ -14,6 +15,7 @@ const reducers = combineReducers({
     providers: providersSlice.reducer,
     jobs: jobsSlice.reducer,
     logs: logsSlice.reducer,
+    desktop: desktopSlice.reducer,
 });
 
 const setupStore = () => {

@@ -1,0 +1,386 @@
+// Unified Settings of the desktop host. Tokens and .d-btn / .d-dot /
+// .d-icon-btn come from src/desktop/desktop.scss (imported by DesktopIcon).
+
+.d-settings {
+    display: grid;
+    grid-template-columns: 232px minmax(0, 1fr);
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    color: var(--d-fg);
+    font-size: 13px;
+    background: var(--d-bg);
+
+    button { font-family: inherit; }
+    a { color: var(--d-accent); cursor: pointer; }
+    a:hover { text-decoration: underline; }
+}
+
+// ── Nav ──
+
+.d-set-nav {
+    background: var(--sh-bg-sidebar, var(--d-bg-panel));
+    border-right: 1px solid var(--d-border);
+    padding: 14px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.d-set-search {
+    position: relative;
+    margin: 0 2px 10px;
+
+    .d-icon { position: absolute; left: 9px; top: 9px; color: var(--d-fg-subtle); }
+    .d-input { width: 100%; padding-left: 30px; box-sizing: border-box; }
+}
+
+.d-set-nav-group {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--d-fg-subtle);
+    padding: 12px 10px 4px;
+}
+.d-set-nav-space { height: 10px; }
+.d-set-nav-empty { padding: 10px; font-size: 12.5px; color: var(--d-fg-subtle); }
+
+.d-set-nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 0;
+    background: none;
+    font-size: 13px;
+    color: var(--d-fg-muted);
+    width: 100%;
+    text-align: left;
+    cursor: pointer;
+    flex-shrink: 0;
+
+    &:hover { background: var(--d-bg-hover); color: var(--d-fg); }
+    &.on { background: var(--d-bg-active); color: var(--d-fg); font-weight: 500; }
+    span:not(.d-badge) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+// ── Main ──
+
+.d-set-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+
+.d-set-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 22px 10px 32px;
+
+    h2 { margin: 0; font-size: 19px; font-weight: 600; flex: 1; color: var(--d-fg); }
+}
+
+.d-set-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 0 32px 32px;
+    animation: d-rise-in 0.18s ease-out;
+
+    > * { max-width: 760px; }
+}
+
+.d-set-desc { color: var(--d-fg-muted); margin: 0 0 14px; line-height: 1.55; max-width: 640px; }
+.d-set-group { margin-top: 18px; }
+.d-set-group-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--d-fg-subtle);
+    margin-bottom: 6px;
+}
+.d-set-card { border: 1px solid var(--d-border); border-radius: 12px; background: var(--d-bg-panel); padding: 0 16px; }
+
+.d-set-row {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 13px 0;
+    border-bottom: 1px solid var(--d-border);
+
+    &:last-child { border-bottom: 0; }
+    .lbl { flex: 1; min-width: 0; }
+    .lbl .t { font-size: 13px; font-weight: 500; color: var(--d-fg); }
+    .lbl .d { font-size: 12px; color: var(--d-fg-muted); margin-top: 2px; line-height: 1.5; }
+    .ctl { flex-shrink: 0; display: flex; align-items: center; gap: 8px; }
+    .ctl .d-input { width: 280px; }
+
+    // Wide controls (a path field) go under their label.
+    &.stack { flex-direction: column; align-items: stretch; gap: 10px; }
+    &.stack .ctl .d-input { flex: 1; width: auto; }
+}
+
+.d-set-note {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--d-accent-soft);
+    color: var(--d-fg);
+    font-size: 12.5px;
+    line-height: 1.5;
+    margin: 4px 0 14px;
+
+    .d-icon { color: var(--d-accent); margin-top: 1px; flex-shrink: 0; }
+    &.warn { background: color-mix(in srgb, var(--d-approval) 10%, transparent); }
+    &.warn .d-icon { color: var(--d-approval); }
+    a { color: var(--d-accent); cursor: pointer; white-space: nowrap; }
+    a:hover { text-decoration: underline; }
+    code {
+        font-family: var(--d-font-mono);
+        font-size: 11.5px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--d-bg-active);
+        overflow-wrap: anywhere;
+    }
+}
+
+.d-set-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.d-set-value { width: 44px; text-align: right; color: var(--d-fg-muted); font-variant-numeric: tabular-nums; }
+.d-muted { color: var(--d-fg-muted); }
+.d-mono { font-family: var(--d-font-mono); font-size: 0.92em; }
+
+// ── Controls ──
+
+.d-input,
+.d-select {
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+    border: 1px solid var(--d-border-strong);
+    background: var(--sh-bg-input, var(--d-bg-panel-2));
+    color: var(--d-fg);
+    font-family: inherit;
+    font-size: 13px;
+    min-width: 0;
+    outline: none;
+    transition: border-color 0.12s ease, box-shadow 0.12s ease;
+
+    &:focus { border-color: var(--d-accent-line); box-shadow: 0 0 0 3px var(--d-accent-soft); }
+    &.d-mono { font-family: var(--d-font-mono); font-size: 12px; }
+}
+
+.d-select {
+    padding-right: 28px;
+    appearance: none;
+    cursor: pointer;
+    background-image:
+        linear-gradient(45deg, transparent 50%, var(--d-fg-muted) 50%),
+        linear-gradient(135deg, var(--d-fg-muted) 50%, transparent 50%);
+    background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+
+    option { background: var(--d-bg-panel); color: var(--d-fg); }
+}
+
+.d-switch {
+    position: relative;
+    width: 34px;
+    height: 20px;
+    border-radius: 10px;
+    border: 0;
+    padding: 0;
+    background: color-mix(in srgb, var(--d-fg) 20%, transparent);
+    transition: background 0.15s ease;
+    flex-shrink: 0;
+    cursor: pointer;
+
+    &::after {
+        content: '';
+        position: absolute;
+        top: 3px;
+        left: 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s ease;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+    }
+    &.on { background: var(--d-accent-strong); }
+    &.on::after { transform: translateX(14px); }
+}
+
+.d-seg {
+    display: inline-flex;
+    padding: 2px;
+    gap: 2px;
+    border-radius: 8px;
+    background: var(--d-bg-panel-2);
+    border: 1px solid var(--d-border);
+
+    button {
+        height: 26px;
+        padding: 0 12px;
+        border-radius: 6px;
+        border: 0;
+        background: none;
+        font-size: 12.5px;
+        color: var(--d-fg-muted);
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover { color: var(--d-fg); }
+        &.on { background: var(--sh-bg-elev, var(--d-bg-panel)); color: var(--d-fg); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); font-weight: 500; }
+    }
+}
+
+.d-range { width: 200px; accent-color: var(--d-accent); }
+
+.d-badge {
+    display: inline-flex;
+    align-items: center;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 9px;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    background: var(--d-bg-active);
+    color: var(--d-fg-muted);
+    margin-left: auto;
+
+    &.danger { background: color-mix(in srgb, var(--d-danger) 15%, transparent); color: var(--d-danger); }
+    &.warn { background: color-mix(in srgb, var(--d-approval) 15%, transparent); color: var(--d-approval); }
+}
+
+// ── Appearance ──
+
+.d-theme-cards { display: flex; gap: 12px; flex-wrap: wrap; }
+
+.d-theme-card {
+    width: 150px;
+    border-radius: 10px;
+    padding: 6px;
+    border: 1.5px solid var(--d-border);
+    background: var(--d-bg-panel);
+    text-align: left;
+    color: var(--d-fg);
+    cursor: pointer;
+
+    &:hover { border-color: var(--d-border-strong); }
+    &.on { border-color: var(--d-accent); box-shadow: 0 0 0 3px var(--d-accent-soft); }
+    &.broken { cursor: not-allowed; opacity: 0.6; }
+    &.broken .d-icon { color: var(--d-approval); }
+    .pv { height: 74px; border-radius: 6px; overflow: hidden; display: flex; border: 1px solid rgba(128, 128, 128, 0.2); }
+    .ps { width: 34%; padding: 6px 5px; display: flex; flex-direction: column; gap: 4px; }
+    .pm { flex: 1; padding: 8px 7px; display: flex; flex-direction: column; gap: 5px; }
+    i { display: block; height: 4px; border-radius: 2px; }
+    .nm { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; padding: 7px 3px 2px; min-width: 0; }
+    .nm-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+
+.d-swatches { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.d-swatch {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border-radius: 50%;
+    border: 0;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+
+    &.on { box-shadow: 0 0 0 2px var(--d-bg), 0 0 0 4px var(--d-fg-muted); }
+}
+
+.d-swatch-custom {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    cursor: pointer;
+
+    &.on { outline: 2px solid var(--d-fg-muted); outline-offset: 2px; }
+}
+
+// ── Workspaces ──
+
+// (`.d-settings` raises specificity over the webview's markdown table styles.)
+.d-settings .d-ws-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 0;
+    margin: 0;
+
+    td {
+        padding: 11px 6px;
+        border: 0;
+        border-bottom: 1px solid var(--d-border);
+        background: none;
+        font-size: 12.5px;
+        vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: 0; }
+    td:nth-child(2) { width: 100%; }
+    td:nth-child(3), td:nth-child(4) { white-space: nowrap; }
+    td.dot { width: 18px; color: var(--d-fg-muted); }
+    .nm { font-weight: 600; font-size: 13px; color: var(--d-fg); }
+    .pt { font-family: var(--d-font-mono); font-size: 11.5px; color: var(--d-fg-subtle); overflow-wrap: anywhere; }
+    .acts { text-align: right; white-space: nowrap; }
+    .acts > * { vertical-align: middle; margin-left: 2px; }
+}
+
+// ── About ──
+
+.d-about {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 24px 0;
+    gap: 6px;
+
+    .logo {
+        width: 60px;
+        height: 60px;
+        margin-bottom: 8px;
+        background-color: var(--eca-logo-fg, #00a5b8);
+        -webkit-mask-size: contain;
+                mask-size: contain;
+        -webkit-mask-repeat: no-repeat;
+                mask-repeat: no-repeat;
+        -webkit-mask-position: center;
+                mask-position: center;
+    }
+    h3 { margin: 0; font-family: var(--d-font-brand); font-size: 22px; color: var(--d-fg); }
+    .vers { font-size: 12.5px; color: var(--d-fg-muted); line-height: 1.8; }
+    .links { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; justify-content: center; }
+    > .d-btn.ghost { margin-top: 8px; color: var(--d-fg-muted); }
+}
+
+// The server-backed pages (providers, MCP, jobs, logs, config) are the
+// regular webview tabs: give them room in the right pane.
+.d-set-body.section-logs > *,
+.d-set-body.section-config > *,
+.d-set-body.section-mcps > *,
+.d-set-body.section-providers > * { max-width: 900px; }
+
+// Narrow windows: the nav becomes a horizontal strip.
+@media (max-width: 700px) {
+    .d-settings { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+    .d-set-nav { flex-direction: row; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; border-right: 0; border-bottom: 1px solid var(--d-border); padding: 8px; }
+    .d-set-search, .d-set-nav-group, .d-set-nav-space { display: none; }
+    .d-set-nav-item { width: auto; }
+    .d-set-head { padding: 14px 16px 8px; }
+    .d-set-body { padding: 0 16px 24px; }
+    .d-set-row { flex-wrap: wrap; gap: 10px; }
+}

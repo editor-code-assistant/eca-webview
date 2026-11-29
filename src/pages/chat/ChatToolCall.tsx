@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Diff, Hunk, parseDiff } from 'react-diff-view';
 import 'react-diff-view/style/index.css';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -16,6 +16,8 @@ import { ChatSubagentToolCall } from './ChatSubagentToolCall';
 import { ChatTime } from './ChatTime';
 import './ChatToolCall.scss';
 import { MarkdownContent } from './MarkdownContent';
+import { approvalKeyBlocked, isDesktop } from '../../desktop/link';
+import { approvalWhat, DesktopApprovalHead } from './desktop/DesktopApproval';
 
 interface Props {
     chatId: string,
@@ -90,10 +92,31 @@ function ToolCallCard({ props, iconClass, extraClassName, defaultOpen, headerCon
     const progressParts = toolCallProgressParts(progress);
     const progressRatio = toolCallProgressRatio(progress);
 
-    const toggleExpanded = () => setExpanded(!expanded);
+    // Desktop: a call waiting for approval opens up (diff / command /
+    // parameters in view) under an "Approval needed" strip, and folds
+    // back once answered unless the user toggled it meanwhile.
+    const awaitingApproval = isDesktop() && props.manualApproval && props.status === 'run';
+    const autoExpanded = useRef(false);
+    useEffect(() => {
+        if (awaitingApproval) {
+            if (!expanded) {
+                setExpanded(true);
+                autoExpanded.current = true;
+            }
+        } else if (autoExpanded.current) {
+            autoExpanded.current = false;
+            setExpanded(false);
+        }
+    }, [awaitingApproval]);
+
+    const toggleExpanded = () => {
+        autoExpanded.current = false;
+        setExpanded(!expanded);
+    };
 
     return (
-        <div className={`tool-call-card ${isActive ? 'active' : ''} ${props.status} ${extraClassName || ''}`} ref={cardRef} data-collapsible onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
+        <div className={`tool-call-card ${isActive ? 'active' : ''} ${props.status} ${extraClassName || ''}${awaitingApproval ? ' d-approval-card' : ''}`} ref={cardRef} data-collapsible onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
+            {awaitingApproval && <DesktopApprovalHead what={approvalWhat(props.details, props.origin, props.name)} />}
             <div className="tool-call-card-header" onClick={toggleExpanded} data-collapsible-header>
                 <motion.i
                     className="chevron codicon codicon-chevron-right"
@@ -349,7 +372,7 @@ function chatToolCall(props: Props) {
     };
 
     useKeyPressedListener((e) => {
-        if (!waitingApproval) return;
+        if (!waitingApproval || approvalKeyBlocked(e)) return;
 
         const isEnter = e.key === 'Enter' && !e.shiftKey;
         const isShiftEnter = e.key === 'Enter' && e.shiftKey;
@@ -429,6 +452,8 @@ function chatToolCall(props: Props) {
         <ApprovalActions
             waitingApproval={waitingApproval}
             details={props.details}
+            // Subagent tool calls (nested, depth > 0) belong to the subagent's chat.
+            chatId={props.depth ? undefined : props.chatId}
             onApprove={approveToolCall}
             onApproveAndRemember={approveToolCallAndRemember}
             onReject={rejectToolCall}

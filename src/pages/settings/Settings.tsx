@@ -7,6 +7,8 @@ import { GlobalConfigTab } from './GlobalConfigTab';
 import { JobsTab } from './JobsTab';
 import { LogsTab } from './LogsTab';
 import './Settings.scss';
+import { isDesktop } from '../../desktop/link';
+import { DesktopSettings } from './desktop/DesktopSettings';
 
 type SettingsTabKey = 'mcps' | 'providers' | 'config' | 'jobs' | 'logs';
 
@@ -21,6 +23,12 @@ const tabs: { key: SettingsTabKey; label: string; icon: string }[] = [
 const validTabs = new Set<string>(tabs.map(t => t.key));
 
 export function Settings() {
+    // The desktop host has one Settings surface with its app preferences
+    // next to these pages (left nav).
+    return isDesktop() ? <DesktopSettings /> : <TabbedSettings />;
+}
+
+function TabbedSettings() {
     const location = useLocation();
     const initialTab = (location.state as any)?.tab;
     const [activeTab, setActiveTab] = useState<SettingsTabKey>(

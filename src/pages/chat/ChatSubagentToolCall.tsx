@@ -5,6 +5,7 @@ import { ChatMessage } from '../../redux/slices/chat';
 import { useEcaDispatch } from '../../redux/store';
 import { toolCallApprove, toolCallReject } from '../../redux/thunks/chat';
 import { useBackgroundCollapse, useKeyPressedListener } from '../../hooks';
+import { approvalKeyBlocked } from '../../desktop/link';
 import { ApprovalActions } from './ApprovalActions';
 import { ChatTextMessage } from './ChatTextMessage';
 import { ChatToolCall } from './ChatToolCall';
@@ -149,7 +150,7 @@ function chatSubagentToolCall(props: Props) {
     };
 
     useKeyPressedListener((e) => {
-        if (!waitingApproval) return;
+        if (!waitingApproval || approvalKeyBlocked(e)) return;
 
         const isEnter = e.key === 'Enter' && !e.shiftKey;
         const isShiftEnter = e.key === 'Enter' && e.shiftKey;

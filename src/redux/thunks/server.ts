@@ -3,12 +3,16 @@ import { resetInitProgress, ServerStatus, setStatus } from "../slices/server";
 import { ThunkApiType } from "../store";
 import { resetChats } from "../slices/chat";
 import { webviewSend } from "../../hooks";
+import { isDesktop } from "../../desktop/link";
 
 export const statusChanged = createAsyncThunk<void, { status: ServerStatus }, ThunkApiType>(
     "server/statusChanged",
     async ({ status }, { dispatch }) => {
         dispatch(setStatus(status));
-        if (status === ServerStatus.Stopped) {
+        // The desktop host runs one server per workspace and puts idle
+        // ones to sleep (Stopped): their chats stay listed and readable,
+        // and it removes chats itself (`chat/deleted`) when needed.
+        if (status === ServerStatus.Stopped && !isDesktop()) {
             dispatch(resetChats());
         }
         // Clear init-progress tasks on any transition that kicks off a

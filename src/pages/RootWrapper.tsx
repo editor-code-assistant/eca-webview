@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import { Outlet, useNavigate } from "react-router-dom";
+import { DesktopState, isDesktop, onShellEvent, requestDesktopState } from "../desktop/link";
+import { setDesktopState } from "../redux/slices/desktop";
 import { respondRequest as respondWebviewRequest, useKeyPressedListener, useWebviewListener, webviewSend } from "../hooks";
 import { getLocalStorage, setLocalStorage } from "../localStorage";
 import { AskQuestionData, ChatClearedParams, ChatContentReceivedParams, ChatContext, ChatQueryCommandsResponse, ChatQueryContextResponse, ChatQueryFilesResponse, JobsUpdatedParams, ProviderStatus, ToolServerRemovedParams, ToolServerUpdatedParams, WorkspaceFolder } from "../protocol";
@@ -305,8 +307,11 @@ const RootWrapper = () => {
         }
     }, [selectedChat, selectedChatActionable]);
 
-    useWebviewListener('chat/exportCurrent', async () => {
-        if (selectedChatActionable) {
+    useWebviewListener('chat/exportCurrent', async (data?: { chatId?: string }) => {
+        // A host may name the chat it means (the desktop sidebar exports a
+        // chat it just opened): then only that one, never another chat
+        // still on screen.
+        if (selectedChatActionable && (!data?.chatId || data.chatId === selectedChat)) {
             // ChatSubHeader owns the markdown serialization; surface the
             // request as a DOM event so the component runs its existing
             // `exportChat()` flow without duplicating logic here.
@@ -319,6 +324,18 @@ const RootWrapper = () => {
             dispatch(stopPrompt({ chatId: selectedChat }));
         }
     }, [selectedChat, selectedChatActionable]);
+
+    // Desktop host: mirror the shell's workspaces / chats state (see
+    // src/desktop/link.ts). Requested once on mount — the shell may have
+    // broadcast it before this component existed.
+    useEffect(() => {
+        if (!isDesktop()) return;
+        const off = onShellEvent<DesktopState>('eca-desktop:state', (state) => {
+            if (state) dispatch(setDesktopState(state));
+        });
+        requestDesktopState();
+        return off;
+    }, []);
 
     useEffect(() => {
         // Reset stale chat state before requesting fresh state from the bridge.

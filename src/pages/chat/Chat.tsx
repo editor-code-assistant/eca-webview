@@ -12,6 +12,11 @@ import { ChatSubHeader } from './ChatSubHeader';
 import { ChatTask } from './ChatTask';
 import { MarkdownContent } from "./MarkdownContent";
 import { editorName } from "../../util";
+import { isDesktop } from "../../desktop/link";
+import { selectDesktopChat } from "../../redux/slices/desktop";
+import { DesktopTopBar } from "./desktop/DesktopTopBar";
+import { DesktopChatState, DesktopEmptyChat, DesktopHeroExtras, DesktopHeroHeader } from "./desktop/DesktopHero";
+import { DesktopDockNote } from "./desktop/DesktopComposer";
 
 export function Chat() {
     const status = useSelector((state: State) => state.server.status);
@@ -54,7 +59,23 @@ export function Chat() {
     // is briefly empty. Keep the welcome view and hero prompt mode
     // suppressed during that window to avoid flashing them.
     const replaying = !!allChats[currentChatId]?.replaying;
-    const heroMode = isWeb && (!running || hasNoMessages) && !resuming && !replaying;
+    // Desktop host: whether the open chat is a new one comes from the
+    // shell (the webview mints an empty placeholder both for a new chat
+    // and for a sidebar chat whose content is still being fetched). A
+    // chat the shell knows but that has no messages yet is being opened
+    // — its workspace may be waking up — so it gets a status card, not
+    // the new-chat screen.
+    const desktop = isDesktop();
+    const knownToShell = useSelector((state: State) => !!selectDesktopChat(state, currentChatId));
+    const quiet = hasNoMessages && !resuming && !replaying;
+    // Opened (the host announced it) but nothing in it: an empty chat,
+    // not one still loading.
+    const opened = !!allChats[currentChatId]?.opened;
+    const desktopOpening = desktop && knownToShell && quiet && !opened;
+    const desktopEmptyChat = desktop && knownToShell && quiet && opened;
+    const heroMode = desktop
+        ? !knownToShell && quiet
+        : isWeb && (!running || hasNoMessages) && !resuming && !replaying;
 
     // Live ECA-server init-progress line (mirrors eca-emacs). Null until
     // the server emits its first $/progress notification, or once every
@@ -73,10 +94,11 @@ export function Chat() {
     const initProgress = useStickyString(rawInitProgress);
 
     return (
-        <div className={`chat-container${heroMode ? ' hero-mode' : ''}`}>
-            {(running || isWeb) && (
+        <div className={`chat-container${heroMode ? ' hero-mode' : ''}${desktop ? ' desktop' : ''}`}>
+            {desktop && <DesktopTopBar chatId={currentChatId} />}
+            {!desktop && (running || isWeb) && (
                 <ChatHeader chats={chatsList} />)}
-            {(running || isWeb) && (
+            {!desktop && (running || isWeb) && (
                 <ChatSubHeader chatId={currentChatId} />
             )}
 
@@ -194,7 +216,37 @@ export function Chat() {
                         <p>Resuming…</p>
                     </motion.div>
                 )}
-                {(running || isWeb) && !resuming && !replaying && (
+                {desktopOpening && (
+                    <motion.div
+                        key="desktop-chat-state"
+                        className="desktop-chat-state"
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2, ease: "easeOut" }}
+                    >
+                        <DesktopChatState chatId={currentChatId} />
+                    </motion.div>
+                )}
+                {desktopEmptyChat && (
+                    <motion.div
+                        key="desktop-empty-chat"
+                        className="desktop-chat-state"
+                        exit={{ opacity: 0 }}
+                        transition={{ duration: 0.2, ease: "easeOut" }}
+                    >
+                        <DesktopEmptyChat />
+                    </motion.div>
+                )}
+                {desktop && heroMode && (
+                    <motion.div
+                        key="welcome-message"
+                        className="welcome-message"
+                        exit={{ opacity: 0, y: -8 }}
+                        transition={{ duration: 0.25, ease: "easeOut" }}
+                    >
+                        <DesktopHeroHeader />
+                    </motion.div>
+                )}
+                {!desktop && (running || isWeb) && !resuming && !replaying && (
                     <motion.div
                         key="welcome-message"
                         className="welcome-message"
@@ -230,7 +282,7 @@ export function Chat() {
                 }
             </ChatMessages>
 
-            {heroMode && (
+            {heroMode && !desktop && (
                 <div className={`hero-status${running ? ' hero-status-ready' : ''}${failed ? ' hero-status-failed' : ''}${stopped ? ' hero-status-stopped' : ''}`}
                      role="status"
                      aria-live="polite">
@@ -282,7 +334,11 @@ export function Chat() {
                 </div>
             )}
 
+            {desktop && !heroMode && !desktopOpening && <DesktopDockNote />}
+
             <ChatPrompt chatId={currentChatId} enabled={running} heroMode={heroMode} />
+
+            {desktop && heroMode && <DesktopHeroExtras chatId={currentChatId} />}
         </div>
     );
 }

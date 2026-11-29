@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../App';
-import { ChatMessage, clearChat } from '../../redux/slices/chat';
+import { clearChat } from '../../redux/slices/chat';
 import { selectRunningJobCount } from '../../redux/slices/jobs';
 import { setTrust } from '../../redux/slices/server';
 import { State, useEcaDispatch } from '../../redux/store';
@@ -14,60 +14,9 @@ import { ChatTimeline } from './ChatTimeline';
 import { ContextBar, ContextLegend } from './ContextBar';
 import { sendPromptToCurrentChat } from '../../redux/thunks/chat';
 import { formatNumber } from '../../util';
+import { exportChatToMarkdown } from './exportChat';
 
 const DEFAULT_USAGE_STRING_FORMAT = '{sessionTokens} / {contextLimit} ({sessionCost}{quota})';
-
-function messagesToMarkdown(messages: ChatMessage[]): string {
-    const parts: string[] = [];
-
-    for (const msg of messages) {
-        switch (msg.type) {
-            case 'text': {
-                const roleLabel = msg.role === 'user' ? 'User' : msg.role === 'assistant' ? 'Assistant' : 'System';
-                parts.push(`## ${roleLabel}\n\n${msg.value}`);
-                break;
-            }
-            case 'toolCall': {
-                parts.push(`### Tool Call: ${msg.name} (${msg.status})\n`);
-                if (msg.argumentsText) {
-                    parts.push(`\`\`\`json\n${msg.argumentsText}\n\`\`\``);
-                }
-                if (msg.summary) {
-                    parts.push(`**Summary:** ${msg.summary}`);
-                }
-                if (msg.outputs && msg.outputs.length > 0) {
-                    parts.push(`**Output:**\n\`\`\`\n${msg.outputs.map(o => o.text).join('\n')}\n\`\`\``);
-                }
-                if (msg.subagentMessages && msg.subagentMessages.length > 0) {
-                    parts.push(`#### Subagent Messages\n\n${messagesToMarkdown(msg.subagentMessages)}`);
-                }
-                break;
-            }
-            case 'reason': {
-                if (msg.content) {
-                    parts.push(`### Thinking\n\n${msg.content}`);
-                }
-                break;
-            }
-            case 'hook': {
-                parts.push(`### Hook: ${msg.name} (${msg.status})`);
-                if (msg.output) {
-                    parts.push(`\`\`\`\n${msg.output}\n\`\`\``);
-                }
-                if (msg.error) {
-                    parts.push(`**Error:** ${msg.error}`);
-                }
-                break;
-            }
-            case 'flag': {
-                parts.push(`---\n\n🚩 **${msg.text}**\n\n---`);
-                break;
-            }
-        }
-    }
-
-    return parts.join('\n\n');
-}
 
 interface Props {
     chatId: string,
@@ -109,13 +58,7 @@ export function ChatSubHeader({ chatId }: Props) {
 
     const chat = useSelector((state: State) => state.chat.chats[chatId]);
 
-    const exportChat = () => {
-        if (!chat || chat.messages.length === 0) return;
-        const title = chat.title || 'Chat Export';
-        const markdown = `# ${title}\n\n${messagesToMarkdown(chat.messages)}`;
-        const defaultName = `${title.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').toLowerCase()}.md`;
-        webviewSend('editor/saveFile', { content: markdown, defaultName });
-    }
+    const exportChat = () => exportChatToMarkdown(chat);
 
     // Bridge for the desktop "Export Chat" menu (CmdOrCtrl+Shift+E).
     // RootWrapper emits this DOM event when the accelerator fires; the

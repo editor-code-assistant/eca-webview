@@ -1,0 +1,167 @@
+// Shared primitives (.d-dot, .d-spinner, .d-icon-btn, --d-* tokens) come
+// from src/desktop/desktop.scss, imported once by DesktopIcon.tsx.
+
+// Desktop chat column: a gutter around the transcript and composer (the
+// top bar still spans the whole width). eca-desktop's theme.css centres
+// both in a 52em column on wide windows.
+.chat-container.desktop {
+    padding: 0 14px;
+    box-sizing: border-box;
+
+    > .desktop-topbar { margin: 0 -14px; }
+}
+
+.desktop-topbar {
+    height: 48px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 0 14px;
+    border-bottom: 1px solid var(--d-border);
+    min-width: 0;
+    font-size: 13px;
+    color: var(--d-fg);
+    user-select: none;
+
+    button { font-family: inherit; }
+
+    .tb-left { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+    .tb-right { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
+
+    .crumb-ws {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 28px;
+        padding: 0 8px;
+        border-radius: 7px;
+        border: 0;
+        background: none;
+        color: var(--d-fg-muted);
+        font-size: 13px;
+        font-weight: 500;
+        max-width: 240px;
+        flex-shrink: 0;
+        cursor: pointer;
+
+        &:hover { background: var(--d-bg-hover); color: var(--d-fg); }
+        .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ws-ico { position: relative; display: inline-flex; }
+        .ws-ico .d-dot {
+            position: absolute;
+            right: -2px;
+            bottom: -1px;
+            width: 6px;
+            height: 6px;
+            box-shadow: 0 0 0 1.5px var(--d-bg);
+        }
+    }
+
+    .crumb-sep { color: var(--d-fg-subtle); font-size: 15px; padding: 0 2px; flex-shrink: 0; }
+
+    .crumb-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
+        padding: 4px 6px;
+        border-radius: 6px;
+        cursor: text;
+
+        &:hover { background: var(--d-bg-hover); }
+        &.placeholder { color: var(--d-fg-muted); font-weight: 500; cursor: default; }
+        &.placeholder:hover { background: none; }
+    }
+
+    .crumb-rename {
+        height: 28px;
+        width: min(420px, 40vw);
+        padding: 0 8px;
+        border-radius: 6px;
+        border: 1px solid var(--d-accent-line);
+        background: var(--d-bg-panel-2);
+        box-shadow: 0 0 0 3px var(--d-accent-soft);
+        font: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--d-fg);
+        outline: none;
+    }
+
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 11px;
+        font-size: 11.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        margin-left: 4px;
+
+        &.running, &.starting { background: color-mix(in srgb, var(--d-warn) 13%, transparent); color: var(--d-warn); }
+        &.approval { background: color-mix(in srgb, var(--d-approval) 14%, transparent); color: var(--d-approval); }
+        &.failed { background: color-mix(in srgb, var(--d-danger) 13%, transparent); color: var(--d-danger); }
+        &.sleeping { background: var(--d-bg-active); color: var(--d-fg-muted); }
+    }
+
+    .tb-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        height: 28px;
+        padding: 0 9px;
+        border-radius: 7px;
+        border: 0;
+        background: none;
+        font-size: 12px;
+        color: var(--d-fg-muted);
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+
+        &:hover { background: var(--d-bg-hover); color: var(--d-fg); }
+        &.tps { cursor: default; &:hover { background: none; color: var(--d-fg-muted); } }
+        &.issues { color: var(--d-approval); }
+
+        .meter {
+            width: 36px;
+            height: 4px;
+            border-radius: 2px;
+            background: color-mix(in srgb, var(--d-fg) 12%, transparent);
+            overflow: hidden;
+
+            span { display: block; height: 100%; background: var(--d-accent); border-radius: 2px; }
+        }
+        &.high .meter span { background: var(--d-approval); }
+        .mcp-dots { display: inline-flex; gap: 2px; }
+        .mcp-dots .d-dot { width: 5px; height: 5px; }
+    }
+
+    .tb-divider { width: 1px; height: 18px; background: var(--d-border); margin: 0 4px; }
+
+    // ChatTimeline brings its own codicon button; align it with ours.
+    .tb-timeline {
+        display: inline-flex;
+
+        button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 28px;
+            height: 28px;
+            border-radius: 7px;
+            color: var(--d-fg-muted);
+            &:hover { background: var(--d-bg-hover); color: var(--d-fg); }
+        }
+    }
+}
+
+// macOS: the hidden title bar's traffic lights sit over the window's
+// top-left; when the sidebar is collapsed they overlap the top bar.
+.platform-darwin .sh-sidebar-collapsed .desktop-topbar { padding-left: 14px; }
