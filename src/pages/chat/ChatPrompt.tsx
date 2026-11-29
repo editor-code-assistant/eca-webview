@@ -19,6 +19,8 @@ import { setImagePreview } from "../../imagePreviews";
 import { desktopAction, isDesktop } from "../../desktop/link";
 import { selectCurrentWorkspace } from "../../redux/slices/desktop";
 import { DesktopComposerBar, DesktopQueueLine } from "./desktop/DesktopComposer";
+import { useDictation } from "../../dictation/useDictation";
+import { DictationButton, DictationNote } from "../../dictation/DictationButton";
 
 interface ChatPromptProps {
     enabled: boolean,
@@ -362,6 +364,28 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         inputRef.current?.focus();
     }, [enabled, chatId]);
 
+    // Voice dictation (src/dictation): the transcript goes in at the
+    // caret, a space apart from a word before it, unsent — as eca-emacs.
+    const insertDictation = useCallback((text: string) => {
+        const input = inputRef.current;
+        const value = input?.value ?? promptValue;
+        const at = input ? input.selectionEnd : value.length;
+        const before = value.slice(0, at);
+        const spacer = before && !/\s$/.test(before) ? ' ' : '';
+        const caret = before.length + spacer.length + text.length;
+        setPromptValue(before + spacer + text + value.slice(at));
+        requestAnimationFrame(() => {
+            input?.focus();
+            input?.setSelectionRange(caret, caret);
+        });
+    }, [promptValue, setPromptValue]);
+    const dictation = useDictation({
+        chatId,
+        model: selectedModel,
+        enabled: enabled && !(isQuestionPending && !isAnswerMode),
+        insert: insertDictation,
+    });
+
     // One-shot prompt prefill (e.g. the text of a rolled-back message).
     const prefillPrompt = useSelector((state: State) => state.chat.chats[chatId]?.prefillPrompt);
     useEffect(() => {
@@ -571,6 +595,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 onFileSelected={onFileSelected}
                 onCompleting={setFileCompleting}
             />
+            <DictationNote dictation={dictation} />
             <textarea
                 ref={inputRef}
                 autoFocus
@@ -690,6 +715,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                         onSend={desktopSend}
                         onStop={onStop}
                         focusInput={() => inputRef.current?.focus()}
+                        dictation={dictation}
                     />
                 </>
             ) : (
@@ -698,6 +724,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                         <div className="queue-indicator">Queued: {pendingPrompts.length} message{pendingPrompts.length > 1 ? 's' : ''}</div>
                     )}
                     <div className="spacing"></div>
+                    <DictationButton dictation={dictation} variant="classic" />
                     <div className="send">
                         <i
                             onClick={sendDisabled ? undefined : sendPromptValue}

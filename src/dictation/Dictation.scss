@@ -1,0 +1,130 @@
+// The dictation button and note of ChatPrompt (see DictationButton.tsx).
+
+// Hosts other than desktop: a codicon next to the send icon, matching it.
+.dictation-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    padding: 0.3em;
+    margin: 0 0.1em;
+    border: none;
+    border-radius: 0.3em;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: 1;
+    opacity: 0.7;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+    transition: opacity 150ms ease;
+
+    &:hover:not(:disabled),
+    &:focus-visible {
+        opacity: 1;
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+
+    &.recording {
+        opacity: 1;
+        color: var(--eca-error-fg);
+
+        .codicon {
+            animation: dictation-pulse 1.2s ease-in-out infinite;
+        }
+    }
+
+    .dictation-time {
+        font-size: 0.85em;
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+// Desktop composer: same footprint as the send button, but quiet.
+.d-cmp-mic {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 7px;
+    margin-right: 4px;
+    border: 0;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    background: none;
+    color: var(--d-fg-muted);
+    font-family: inherit;
+    font-size: 12px;
+    flex-shrink: 0;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+    transition: background 0.12s ease, color 0.12s ease;
+
+    &:hover:not(:disabled) {
+        background: var(--d-bg-hover);
+        color: var(--d-fg);
+    }
+
+    &:disabled {
+        cursor: default;
+    }
+
+    &.recording {
+        color: var(--d-danger);
+        background: color-mix(in srgb, var(--d-danger) 12%, transparent);
+
+        &:hover {
+            background: color-mix(in srgb, var(--d-danger) 18%, transparent);
+            color: var(--d-danger);
+        }
+
+        .d-icon {
+            animation: dictation-pulse 1.2s ease-in-out infinite;
+        }
+    }
+
+    .dictation-time {
+        font-variant-numeric: tabular-nums;
+    }
+}
+
+.dictation-note {
+    width: 100%;
+    flex-basis: 100%;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.1em 0.1em 0.2em;
+    font-size: 0.85em;
+    color: var(--eca-input-placeholder-fg);
+
+    .dictation-note-text {
+        flex: 1;
+        min-width: 0;
+    }
+
+    button {
+        background: none;
+        border: none;
+        padding: 0 0.15em;
+        color: inherit;
+        cursor: pointer;
+        opacity: 0.7;
+        line-height: 1;
+
+        &:hover {
+            opacity: 1;
+        }
+    }
+}
+
+@keyframes dictation-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+}

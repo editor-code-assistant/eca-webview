@@ -1,5 +1,5 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
-import { WorkspaceFolder } from "../../protocol";
+import { EditorCapabilities, WorkspaceFolder } from "../../protocol";
 
 export enum ServerStatus {
     Stopped = 'Stopped',
@@ -34,6 +34,8 @@ interface EcaConfig {
         welcomeMessage: string;
         variants: string[];
         selectedVariant: string | null;
+        /** Providers that transcribe dictation (see ConfigUpdatedParams). */
+        transcription?: { providers: string[] };
     }
 }
 
@@ -78,6 +80,10 @@ export const serverSlice = createSlice({
         // started task for the "N/M · title" display. Empty when no
         // tasks have been received yet or after a session reset.
         initTasks: [] as InitProgressTask[],
+        // What the host can do for the webview (`editor/capabilities`),
+        // e.g. record the microphone for dictation. Hosts that don't send
+        // it support none of it.
+        capabilities: {} as EditorCapabilities,
     },
     reducers: {
         setStatus: (state, action) => {
@@ -147,6 +153,9 @@ export const serverSlice = createSlice({
                 if (action.payload.chat.selectVariant !== undefined) {
                     state.config.chat.selectedVariant = action.payload.chat.selectVariant;
                 }
+                if (action.payload.chat.transcription !== undefined) {
+                    state.config.chat.transcription = action.payload.chat.transcription;
+                }
                 // Server-driven trust restore on chat resume (eca #426):
                 // align the chat trust indicator with the server's
                 // persisted per-chat :trust so the icon matches the
@@ -168,6 +177,9 @@ export const serverSlice = createSlice({
         setActiveSessionId: (state, action) => {
             state.activeSessionId = action.payload;
         },
+        setEditorCapabilities: (state, action: PayloadAction<EditorCapabilities>) => {
+            state.capabilities = action.payload ?? {};
+        },
     },
 });
 
@@ -178,6 +190,7 @@ export const {
     setSelectedVariant,
     setTrust,
     setActiveSessionId,
+    setEditorCapabilities,
     upsertProgress,
     resetInitProgress,
 } = serverSlice.actions

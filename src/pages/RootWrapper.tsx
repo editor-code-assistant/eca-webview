@@ -5,13 +5,13 @@ import { DesktopState, isDesktop, onShellEvent, requestDesktopState } from "../d
 import { setDesktopState } from "../redux/slices/desktop";
 import { respondRequest as respondWebviewRequest, useKeyPressedListener, useWebviewListener, webviewSend } from "../hooks";
 import { getLocalStorage, setLocalStorage } from "../localStorage";
-import { AskQuestionData, ChatClearedParams, ChatContentReceivedParams, ChatContext, ChatQueryCommandsResponse, ChatQueryContextResponse, ChatQueryFilesResponse, JobsUpdatedParams, ProviderStatus, ToolServerRemovedParams, ToolServerUpdatedParams, WorkspaceFolder } from "../protocol";
+import { AskQuestionData, ChatClearedParams, ChatContentReceivedParams, ChatContext, ChatQueryCommandsResponse, ChatQueryContextResponse, ChatQueryFilesResponse, EditorCapabilities, JobsUpdatedParams, ProviderStatus, ToolServerRemovedParams, ToolServerUpdatedParams, WorkspaceFolder } from "../protocol";
 import { addContentReceived, applyConfigToChat, batchContentReceived, addContext, chatOpened, cleared, clearChat, newChat, resetChat, resetChats, selectChat, setCommands, setContexts, setFiles, setPendingQuestion, } from "../redux/slices/chat";
 import { setJobs } from "../redux/slices/jobs";
 import { LogEntry, appendLogEntry, setLogEntries } from "../redux/slices/logs";
 import { removeMcpServer, setMcpServers } from "../redux/slices/mcp";
 import { updateProvider } from "../redux/slices/providers";
-import { InitProgressTask, ServerStatus, setConfig, setTrust, setWorkspaceFolders, upsertProgress } from "../redux/slices/server";
+import { InitProgressTask, ServerStatus, setConfig, setEditorCapabilities, setTrust, setWorkspaceFolders, upsertProgress } from "../redux/slices/server";
 import { State, useEcaDispatch } from "../redux/store";
 import { sendPromptToCurrentChat, stopPrompt } from "../redux/thunks/chat";
 import { focusChanged } from "../redux/thunks/editor";
@@ -186,6 +186,24 @@ const RootWrapper = () => {
         if (config.chatId) {
             dispatch(applyConfigToChat({ chatId: config.chatId, chat: config.chat }));
         }
+    });
+
+    // What the host can do, e.g. record for dictation (see EditorCapabilities).
+    useWebviewListener('editor/capabilities', (capabilities: EditorCapabilities) => {
+        dispatch(setEditorCapabilities(capabilities));
+    });
+
+    // Dictation: the transcript, and the recordings of hosts that record.
+    useWebviewListener('audio/transcribe', (data: any) => {
+        respondWebviewRequest(data.requestId, data);
+    });
+
+    useWebviewListener('editor/startAudioRecording', (data: any) => {
+        respondWebviewRequest(data.requestId, data);
+    });
+
+    useWebviewListener('editor/stopAudioRecording', (data: any) => {
+        respondWebviewRequest(data.requestId, data);
     });
 
     useWebviewListener('providers/updated', (provider: ProviderStatus) => {

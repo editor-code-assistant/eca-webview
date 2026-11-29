@@ -264,20 +264,20 @@ export function respondRequest(requestId: string, value: any | null) {
 }
 
 export function webviewSendAndGet<T>(
-    type: string, data: T,
+    type: string, data: T, timeoutMs = 30000,
 ): Promise<any> {
     const requestId = Date.now().toString();
     const promise = new Promise<any | null>((resolve, reject) => {
         pendingSyncRequests.set(requestId, { resolve, reject });
 
-        // Set a timeout to prevent hanging forever (30 seconds)
+        // Set a timeout to prevent hanging forever (30 seconds by default)
         setTimeout(() => {
             const pending = pendingSyncRequests.get(requestId);
             if (pending) {
                 pending.reject(new Error('Wait webview response timeout'));
                 pendingSyncRequests.delete(requestId);
             }
-        }, 30000);
+        }, timeoutMs);
     });
 
     webviewSend(type, { ...data, requestId });

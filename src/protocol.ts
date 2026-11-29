@@ -99,7 +99,48 @@ export interface ConfigUpdatedParams {
         variants?: string[];
         selectVariant?: string | null;
         selectTrust?: boolean;
+        /**
+         * Voice dictation: the providers that transcribe with the user's
+         * logins and keys. A chat dictates when its model's provider is
+         * one of them. Session-wide; empty when none can.
+         */
+        transcription?: {
+            providers: string[];
+        };
     };
+}
+
+/**
+ * What the host (editor) can do for the webview, sent on `webview/ready`
+ * by hosts that support any of it (`editor/capabilities`).
+ */
+export interface EditorCapabilities {
+    /**
+     * Voice dictation, and who records the microphone: the webview itself
+     * (`webview`, with getUserMedia) or the host (`host`, through
+     * `editor/startAudioRecording` and `editor/stopAudioRecording`).
+     */
+    dictation?: {
+        recorder: 'webview' | 'host';
+    };
+}
+
+/** `audio/transcribe`: a recording to turn into text for the prompt. */
+export interface AudioTranscribeParams {
+    chatId?: string;
+    /** The chat's model, whose provider transcribes. */
+    model?: string;
+    /** The recording, base64-encoded. */
+    audio: string;
+    mimeType: string;
+    language?: string;
+}
+
+export interface AudioTranscribeResponse {
+    /** Empty when the recording had no speech. */
+    text: string;
+    provider: string;
+    model?: string;
 }
 
 interface FileContext {

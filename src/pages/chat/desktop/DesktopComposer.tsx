@@ -6,6 +6,8 @@ import { DesktopIcon } from '../../../desktop/DesktopIcon';
 import { DesktopWorkspace, desktopAction, keyLabel, shellMenu, ShellMenuItem } from '../../../desktop/link';
 import { selectCurrentWorkspace, selectDesktop } from '../../../redux/slices/desktop';
 import { ToolTip } from '../../components/ToolTip';
+import { DictationButton } from '../../../dictation/DictationButton';
+import { Dictation } from '../../../dictation/useDictation';
 import './DesktopComposer.scss';
 
 // Labelled pickers, approval mode, key hint and send button of the
@@ -68,6 +70,8 @@ interface BarProps {
     onStop: () => void;
     /** Back to the prompt after a menu closes. */
     focusInput: () => void;
+    /** Voice dictation: its button sits before Send. */
+    dictation?: Dictation;
 }
 
 export function DesktopComposerBar(props: BarProps) {
@@ -235,6 +239,8 @@ export function DesktopComposerBar(props: BarProps) {
 
             <span className="d-cmp-spacer" />
             <span className="d-cmp-hint">{hint}</span>
+
+            {props.dictation && <DictationButton dictation={props.dictation} variant="desktop" />}
 
             {props.showStop ? (
                 <>
