@@ -36,7 +36,13 @@ export interface DesktopPrefs {
     accent?: string;
     uiFont?: string;
     codeFont?: string;
-    chatWidth?: 'comfortable' | 'wide' | 'full';
+    chatWidth?: 'auto' | 'comfortable' | 'wide' | 'full';
+    /** Grow the chat text a little on wide chats. Unset = on. */
+    growChatText?: boolean;
+    /** The chat's side panel. Unset = auto (open on wide windows). */
+    sidePanel?: 'auto' | 'open' | 'closed';
+    /** Docked side panel width in px. Unset = 28 % of the area (380–640). */
+    sidePanelWidth?: number;
     density?: 'comfortable' | 'compact';
     notifyFinished?: boolean;
     notifyApproval?: boolean;

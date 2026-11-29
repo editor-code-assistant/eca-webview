@@ -107,12 +107,12 @@
     a:hover { text-decoration: underline; }
 }
 
-// Same column as the composer (eca-desktop's theme.css caps both at
-// --sh-chat-w, 52em of the inherited font size by default), text aligned
+// Same column as the composer (eca-desktop's theme.css sizes both with
+// --sh-col, the chat's fluid column, on windows ≥ 1100px), text aligned
 // with the prompt's.
 .d-dock-note {
     width: 100%;
-    max-width: var(--sh-chat-w, 52em);
+    max-width: var(--sh-col, 52em);
     margin: 0 auto 6px;
     padding: 0 1em;
     box-sizing: border-box;

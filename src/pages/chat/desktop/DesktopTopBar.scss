@@ -2,11 +2,13 @@
 // from src/desktop/desktop.scss, imported once by DesktopIcon.tsx.
 
 // Desktop chat column: a gutter around the transcript and composer (the
-// top bar still spans the whole width). eca-desktop's theme.css centres
-// both in a 52em column on wide windows.
+// top bar still spans the whole width). eca-desktop's theme.css sizes
+// both with the chat's fluid column (--sh-col) on wide windows.
 .chat-container.desktop {
     padding: 0 14px;
     box-sizing: border-box;
+    // The outline (DesktopOutline) sits in its left margin.
+    position: relative;
 
     > .desktop-topbar { margin: 0 -14px; }
 }
@@ -144,6 +146,29 @@
     }
 
     .tb-divider { width: 1px; height: 18px; background: var(--d-border); margin: 0 4px; }
+
+    // Side panel toggle: pressed while the panel shows; a count of the
+    // chat's changed files while it's hidden.
+    .tb-panel {
+        position: relative;
+        &.on { background: var(--d-bg-active); color: var(--d-fg); }
+    }
+    .tb-panel-count {
+        position: absolute;
+        top: 1px;
+        right: 0;
+        min-width: 14px;
+        height: 14px;
+        padding: 0 3px;
+        border-radius: 7px;
+        box-sizing: border-box;
+        background: var(--d-accent-strong);
+        color: #fff;
+        font-size: 9.5px;
+        font-weight: 600;
+        line-height: 14px;
+        text-align: center;
+    }
 
     // ChatTimeline brings its own codicon button; align it with ours.
     .tb-timeline {

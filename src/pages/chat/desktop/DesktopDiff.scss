@@ -1,0 +1,90 @@
+// Diffs of the desktop host (side panel, and the chat's file cards).
+// Colours: the same --eca-diff-* variables as the chat (components/diff.scss).
+
+.d-diff {
+    position: relative;
+    min-width: 0;
+    // react-diff-view sets the font on each line from this variable.
+    --diff-font-family: var(--eca-editor-font-family, var(--d-font-mono));
+
+    .diff {
+        margin: 0;
+        font-size: 0.82rem;
+    }
+    .diff-gutter {
+        color: var(--d-fg-subtle);
+        padding: 0 0.6ch;
+        cursor: default;
+        font-variant-numeric: tabular-nums;
+    }
+    .diff-gutter-col { width: 5ch; }
+    .diff-gutter-insert { background-color: color-mix(in srgb, var(--d-ok) 22%, transparent); color: var(--d-fg); }
+    .diff-gutter-delete { background-color: color-mix(in srgb, var(--d-danger) 22%, transparent); color: var(--d-fg); }
+    // Wrap long lines at spaces; break inside a word only when it can't fit.
+    .diff-code { padding-left: 0.6em; word-break: normal; overflow-wrap: anywhere; }
+    .diff-code-normal { background-color: transparent !important; }
+    .diff-code-insert { background-color: var(--eca-diff-insert-bg, color-mix(in srgb, var(--d-ok) 14%, transparent)) !important; }
+    .diff-code-delete { background-color: var(--eca-diff-delete-bg, color-mix(in srgb, var(--d-danger) 14%, transparent)) !important; }
+    .diff-hunk-header,
+    .diff-decoration-content { color: var(--d-fg-subtle); }
+
+    // Side by side: a divider between the two halves (after the old code:
+    // the 2nd cell with line numbers, the 1st without), and the side
+    // without a counterpart line hatched (instead of react-diff-view's
+    // red marker in the gutter).
+    &.split .diff-split td:nth-child(2) { border-right: 1px solid var(--d-border); }
+    &.split.no-gutter .diff-split td:nth-child(2) { border-right: 0; }
+    &.split.no-gutter .diff-split td:first-child { border-right: 1px solid var(--d-border); }
+    .diff-gutter-omit::before { display: none; }
+    .diff-code-omit,
+    .diff-gutter-omit {
+        background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--d-fg) 5%, transparent) 6px 7px);
+    }
+
+    // In a chat card: the chat's colours, the text sized with the chat.
+    &.in-chat {
+        .diff { font-size: 0.85em; margin: 0.5em 0 0.2em; }
+        .diff-code-normal { background-color: var(--eca-diff-unchanged-bg) !important; }
+    }
+}
+
+// The layout switch, with an optional caption on its left.
+.d-diff-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.d-diff-caption {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.d-diff-modes {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-left: auto;
+    border: 1px solid var(--d-border-strong);
+    border-radius: 6px;
+    overflow: hidden;
+    // Fixed size, also inside a chat card whose text grows.
+    font-size: 11.5px;
+
+    button {
+        height: 22px;
+        padding: 0 8px;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--d-fg-muted);
+        cursor: pointer;
+
+        & + button { border-left: 1px solid var(--d-border-strong); }
+        &.on { background: var(--d-bg-active); color: var(--d-fg); }
+        &:hover:not(.on) { color: var(--d-fg); }
+    }
+}

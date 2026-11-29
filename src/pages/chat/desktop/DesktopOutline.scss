@@ -1,0 +1,79 @@
+// The chat's outline, in the margin left of the column (desktop host,
+// wide windows). DesktopOutline.tsx shows it only when the margin can
+// hold it and centers it there.
+
+.d-outline {
+    position: absolute;
+    // Above the messages scroller, which spans the margins.
+    z-index: 3;
+    top: 64px;
+    width: 220px;
+    max-height: calc(100% - 64px - 24px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    font-size: 12.5px;
+    color: var(--d-fg-subtle);
+    animation: d-ol-in 0.2s ease-out;
+
+    &[hidden] { display: none; }
+}
+
+@keyframes d-ol-in {
+    from { opacity: 0; transform: translateX(-6px); }
+    to { opacity: 1; transform: none; }
+}
+
+.d-ol-title {
+    margin: 0 0 6px 12px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--d-fg-subtle);
+}
+
+.d-ol-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    width: 100%;
+    padding: 4px 8px 4px 10px;
+    border: 0;
+    border-left: 2px solid var(--d-border);
+    background: none;
+    font: inherit;
+    line-height: 1.4;
+    text-align: left;
+    color: var(--d-fg-subtle);
+    cursor: pointer;
+
+    > span {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .d-icon { margin-top: 3px; }
+
+    // Prompts lead their turn, on up to two lines.
+    &.prompt {
+        margin-top: 10px;
+        font-weight: 500;
+        color: var(--d-fg-muted);
+
+        > span {
+            white-space: normal;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+    }
+    .d-ol-title + &.prompt { margin-top: 0; }
+    &:not(.prompt) { padding-left: 20px; font-size: 12px; }
+
+    &:hover { color: var(--d-fg); border-left-color: var(--d-border-strong); }
+    &.on { color: var(--d-fg); border-left-color: var(--d-accent); }
+    // Stays in the approval colour, marked or not.
+    &.approval { color: var(--d-approval); }
+    &:focus-visible { outline: 2px solid var(--d-accent-line); outline-offset: -2px; }
+}

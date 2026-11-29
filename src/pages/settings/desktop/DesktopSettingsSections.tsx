@@ -1,7 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { DesktopIcon } from '../../../desktop/DesktopIcon';
-import { DesktopPrefs, DesktopWorkspace, desktopAction } from '../../../desktop/link';
+import { DesktopPrefs, DesktopWorkspace, desktopAction, keyLabel } from '../../../desktop/link';
 import { getLocalStorage, setLocalStorage } from '../../../localStorage';
 import { selectDesktop } from '../../../redux/slices/desktop';
 
@@ -418,11 +418,27 @@ export function AppearanceSection() {
                     <Row title="Code font" desc="Code blocks, diffs, logs and the config editor.">
                         <Select label="Code font" value={p.codeFont ?? ''} options={CODE_FONTS} onChange={(v) => setPrefs({ codeFont: v })} />
                     </Row>
-                    <Row title="Chat width" desc="How wide the conversation gets on large windows.">
+                    <Row
+                        title="Chat width"
+                        desc="On large windows. Auto follows the window: 80% of the chat area, from 52em up to 100em. The others stay fixed."
+                    >
                         <Seg
-                            value={p.chatWidth ?? 'comfortable'}
-                            options={[['comfortable', 'Comfortable'], ['wide', 'Wide'], ['full', 'Full']]}
+                            value={p.chatWidth ?? 'auto'}
+                            options={[['auto', 'Auto'], ['comfortable', 'Comfortable'], ['wide', 'Wide'], ['full', 'Full']]}
                             onChange={(v) => setPrefs({ chatWidth: v })}
+                        />
+                    </Row>
+                    <Row title="Grow the text with the chat" desc="The chat text gets up to 12% bigger when the column gets very wide.">
+                        <Switch on={p.growChatText ?? true} label="Grow the text with the chat" onChange={(on) => setPrefs({ growChatText: on })} />
+                    </Row>
+                    <Row
+                        title="Side panel"
+                        desc={`The chat's changes, tasks and context next to it. Auto opens it on wide windows. Also ${keyLabel('Mod+Alt+B', shell?.platform)}.`}
+                    >
+                        <Seg
+                            value={p.sidePanel ?? 'auto'}
+                            options={[['auto', 'Auto'], ['open', 'Open'], ['closed', 'Closed']]}
+                            onChange={(v) => setPrefs({ sidePanel: v })}
                         />
                     </Row>
                     <Row title="Sidebar density">

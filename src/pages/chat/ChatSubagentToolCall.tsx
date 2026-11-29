@@ -5,7 +5,7 @@ import { ChatMessage } from '../../redux/slices/chat';
 import { useEcaDispatch } from '../../redux/store';
 import { toolCallApprove, toolCallReject } from '../../redux/thunks/chat';
 import { useBackgroundCollapse, useKeyPressedListener } from '../../hooks';
-import { approvalKeyBlocked } from '../../desktop/link';
+import { approvalKeyBlocked, isDesktop } from '../../desktop/link';
 import { ApprovalActions } from './ApprovalActions';
 import { ChatTextMessage } from './ChatTextMessage';
 import { ChatToolCall } from './ChatToolCall';
@@ -211,6 +211,8 @@ function chatSubagentToolCall(props: Props) {
         <div
             ref={cardRef}
             data-collapsible
+            // Desktop: the side panel's "Show in chat" scrolls to it.
+            data-tool-call-id={isDesktop() ? props.toolCallId : undefined}
             className={`subagent-card depth-${Math.min(depth, 4)} ${isActive ? 'active' : ''} ${props.status}`}
             style={{ '--subagent-depth': depth } as React.CSSProperties}
             onMouseDown={onMouseDown}

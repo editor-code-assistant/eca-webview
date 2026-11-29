@@ -17,7 +17,10 @@ import { ChatTime } from './ChatTime';
 import './ChatToolCall.scss';
 import { MarkdownContent } from './MarkdownContent';
 import { approvalKeyBlocked, isDesktop } from '../../desktop/link';
+import { DesktopIcon } from '../../desktop/DesktopIcon';
 import { approvalWhat, DesktopApprovalHead } from './desktop/DesktopApproval';
+import { DesktopDiff } from './desktop/DesktopDiff';
+import { useWorkbench } from './desktop/workbenchContext';
 
 interface Props {
     chatId: string,
@@ -115,7 +118,15 @@ function ToolCallCard({ props, iconClass, extraClassName, defaultOpen, headerCon
     };
 
     return (
-        <div className={`tool-call-card ${isActive ? 'active' : ''} ${props.status} ${extraClassName || ''}${awaitingApproval ? ' d-approval-card' : ''}`} ref={cardRef} data-collapsible onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
+        <div
+            className={`tool-call-card ${isActive ? 'active' : ''} ${props.status} ${extraClassName || ''}${awaitingApproval ? ' d-approval-card' : ''}`}
+            ref={cardRef}
+            data-collapsible
+            // Desktop: the side panel's "Show in chat" scrolls to it.
+            data-tool-call-id={isDesktop() ? props.toolCallId : undefined}
+            onMouseDown={onMouseDown}
+            onMouseUp={onMouseUp}
+        >
             {awaitingApproval && <DesktopApprovalHead what={approvalWhat(props.details, props.origin, props.name)} />}
             <div className="tool-call-card-header" onClick={toggleExpanded} data-collapsible-header>
                 <motion.i
@@ -305,6 +316,8 @@ function JsonOutputsBody({ props }: { props: Props }) {
 function FileChangeHeader({ props, dispatch }: { props: Props, dispatch: EcaDispatch }) {
     const { path, linesAdded, linesRemoved } = props.details as FileChangeDetails;
     const fileName = pathBasename(path);
+    // Desktop: the side panel lists the chat's changes (no-op elsewhere).
+    const workbench = useWorkbench();
 
     const openFile = (e: React.MouseEvent<HTMLSpanElement, MouseEvent>) => {
         e.stopPropagation();
@@ -317,12 +330,40 @@ function FileChangeHeader({ props, dispatch }: { props: Props, dispatch: EcaDisp
             <span className="file-change-lines-added">+{linesAdded}</span>
             <span className="file-change-lines-removed">-{linesRemoved}</span>
             {props.totalTimeMs && <ChatTime ms={props.totalTimeMs} />}
+            {workbench.available && (
+                <button
+                    type="button"
+                    className="d-show-in-panel"
+                    title="Show in the side panel"
+                    aria-label="Show in the side panel"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        workbench.showFile(path);
+                    }}
+                >
+                    <DesktopIcon name="panelRight" size={13} />
+                </button>
+            )}
         </>
     );
 }
 
 function FileChangeBody({ props }: { props: Props }) {
     const { path, diff } = props.details as FileChangeDetails;
+    // Desktop: side by side when the card is wide enough, with a layout
+    // switch per diff; long lines wrap.
+    if (isDesktop()) {
+        return (
+            <DesktopDiff
+                path={path}
+                diff={diff ?? ''}
+                pinId={props.toolCallId}
+                lineNumbers={false}
+                look="chat"
+                caption={<><span>Tool: </span><span>{props.name}</span></>}
+            />
+        );
+    }
     // Windows servers may emit CRLF hunks; parse-diff expects LF.
     const normalizedDiff = diff.replace(/\r\n/g, '\n');
     let fileDiffs;

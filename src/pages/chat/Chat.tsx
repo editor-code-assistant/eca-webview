@@ -17,6 +17,8 @@ import { selectDesktopChat } from "../../redux/slices/desktop";
 import { DesktopTopBar } from "./desktop/DesktopTopBar";
 import { DesktopChatState, DesktopEmptyChat, DesktopHeroExtras, DesktopHeroHeader } from "./desktop/DesktopHero";
 import { DesktopDockNote } from "./desktop/DesktopComposer";
+import { DesktopWorkbench } from "./desktop/DesktopWorkbench";
+import { DesktopOutline } from "./desktop/DesktopOutline";
 
 export function Chat() {
     const status = useSelector((state: State) => state.server.status);
@@ -93,7 +95,7 @@ export function Chat() {
     const rawInitProgress = useSelector(selectInitProgressString);
     const initProgress = useStickyString(rawInitProgress);
 
-    return (
+    const view = (
         <div className={`chat-container${heroMode ? ' hero-mode' : ''}${desktop ? ' desktop' : ''}`}>
             {desktop && <DesktopTopBar chatId={currentChatId} />}
             {!desktop && (running || isWeb) && (
@@ -282,6 +284,8 @@ export function Chat() {
                 }
             </ChatMessages>
 
+            {desktop && !heroMode && !desktopOpening && <DesktopOutline key={currentChatId} chatId={currentChatId} />}
+
             {heroMode && !desktop && (
                 <div className={`hero-status${running ? ' hero-status-ready' : ''}${failed ? ' hero-status-failed' : ''}${stopped ? ' hero-status-stopped' : ''}`}
                      role="status"
@@ -341,4 +345,10 @@ export function Chat() {
             {desktop && heroMode && <DesktopHeroExtras chatId={currentChatId} />}
         </div>
     );
+
+    // Desktop: the chat sits in a workbench with its side panel (changes,
+    // tasks, context), shown once the chat has content.
+    return desktop
+        ? <DesktopWorkbench chatId={currentChatId} hasContent={!hasNoMessages || replaying}>{view}</DesktopWorkbench>
+        : view;
 }

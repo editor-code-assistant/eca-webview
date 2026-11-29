@@ -3,7 +3,7 @@ import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../App';
 import { DesktopIcon } from '../../../desktop/DesktopIcon';
-import { desktopAction, onShellEvent, rectOf } from '../../../desktop/link';
+import { desktopAction, keyLabel, onShellEvent, rectOf } from '../../../desktop/link';
 import { selectRunningJobCount } from '../../../redux/slices/jobs';
 import { selectCurrentWorkspace, selectDesktop, selectDesktopChat } from '../../../redux/slices/desktop';
 import { State, useEcaDispatch } from '../../../redux/store';
@@ -13,6 +13,8 @@ import { ToolTip } from '../../components/ToolTip';
 import { ChatTimeline } from '../ChatTimeline';
 import { ContextLegend } from '../ContextBar';
 import { exportChatToMarkdown } from '../exportChat';
+import { useWorkbench } from './workbenchContext';
+import { collectFileChanges } from './workbench';
 import './DesktopTopBar.scss';
 
 interface Props {
@@ -106,6 +108,14 @@ export function DesktopTopBar({ chatId }: Props) {
     const turnUsageShown = !!chat?.turnUsageShown;
     const tps = !turnUsageShown && typeof usage?.messageOutputTps === 'number' ? Math.round(usage.messageOutputTps) : null;
 
+    // ── Side panel ──
+    const workbench = useWorkbench();
+    const panelShown = workbench.kind !== 'none';
+    const changedFiles = useMemo(
+        () => (workbench.available ? collectFileChanges(chat?.messages ?? []).length : 0),
+        [workbench.available, chat?.messages],
+    );
+
     // ── MCP servers ──
     const allServers = useSelector((state: State) => state.mcp.servers);
     const mcps = useMemo(() => allServers.filter((s) => s.type === 'mcp'), [allServers]);
@@ -192,7 +202,9 @@ export function DesktopTopBar({ chatId }: Props) {
                             type="button"
                             className={`tb-chip usage${pct !== null && pct >= 85 ? ' high' : ''}`}
                             data-tooltip-id="tb-usage"
-                            onClick={() => dispatch(sendPromptToCurrentChat({ prompt: '/context' }))}
+                            onClick={() => workbench.available
+                                ? workbench.openTab('context')
+                                : dispatch(sendPromptToCurrentChat({ prompt: '/context' }))}
                         >
                             <span>{kTokens(usage.sessionTokens)}{contextLimit ? ` / ${kTokens(contextLimit)}` : ''}</span>
                             {pct !== null && <span className="meter"><span style={{ width: `${pct}%` }} /></span>}
@@ -205,7 +217,7 @@ export function DesktopTopBar({ chatId }: Props) {
                             {contextLimit != null && <p>Context limit: {formatNumber(contextLimit)}</p>}
                             {usage.limit?.output != null && <p>Output limit: {formatNumber(usage.limit.output)}</p>}
                             {usage.contextBreakdown && <ContextLegend breakdown={usage.contextBreakdown} />}
-                            <p className="context-usage-hint">Click to run /context</p>
+                            <p className="context-usage-hint">{workbench.available ? 'Click for the context in the side panel' : 'Click to run /context'}</p>
                         </ToolTip>
                     </>
                 )}
@@ -221,7 +233,9 @@ export function DesktopTopBar({ chatId }: Props) {
                             type="button"
                             className={`tb-chip mcp${mcpIssues ? ' issues' : ''}`}
                             data-tooltip-id="tb-mcp"
-                            onClick={() => navigate(ROUTES.SETTINGS, { state: { tab: 'mcps' } })}
+                            onClick={() => workbench.available
+                                ? workbench.openTab('context')
+                                : navigate(ROUTES.SETTINGS, { state: { tab: 'mcps' } })}
                         >
                             <DesktopIcon name="plug" size={14} />
                             <span>MCP {mcpRunning}/{mcps.length}</span>
@@ -256,6 +270,24 @@ export function DesktopTopBar({ chatId }: Props) {
                             <DesktopIcon name="more" />
                         </button>
                         <ToolTip id="tb-more" place="bottom">Chat actions</ToolTip>
+                    </>
+                )}
+                {workbench.available && (
+                    <>
+                        <button
+                            type="button"
+                            className={`d-icon-btn tb-panel${panelShown ? ' on' : ''}`}
+                            data-tooltip-id="tb-panel"
+                            aria-label={panelShown ? 'Hide the side panel' : 'Show the side panel'}
+                            aria-pressed={panelShown}
+                            onClick={workbench.toggle}
+                        >
+                            <DesktopIcon name="panelRight" />
+                            {!panelShown && changedFiles > 0 && <span className="tb-panel-count">{changedFiles}</span>}
+                        </button>
+                        <ToolTip id="tb-panel" place="bottom">
+                            {panelShown ? 'Hide' : 'Show'} changes, tasks and context ({keyLabel('Mod+Alt+B', shell?.platform)})
+                        </ToolTip>
                     </>
                 )}
             </div>
