@@ -284,7 +284,10 @@ export function Chat() {
                 }
             </ChatMessages>
 
-            {desktop && !heroMode && !desktopOpening && <DesktopOutline key={currentChatId} chatId={currentChatId} />}
+            {/* Keyed by chat (a fresh outline per chat) but not with the bare
+                id: ChatTask, a sibling, already uses it, and two children with
+                one key make React leave a stale copy behind on every render. */}
+            {desktop && !heroMode && !desktopOpening && <DesktopOutline key={`outline:${currentChatId}`} chatId={currentChatId} />}
 
             {heroMode && !desktop && (
                 <div className={`hero-status${running ? ' hero-status-ready' : ''}${failed ? ' hero-status-failed' : ''}${stopped ? ' hero-status-stopped' : ''}`}
