@@ -123,6 +123,21 @@ export interface EditorCapabilities {
     dictation?: {
         recorder: 'webview' | 'host';
     };
+    /**
+     * The host saves the images of the chat to a file the user picks
+     * (`editor/saveImage`). Without it the web host downloads them and
+     * the others offer no save.
+     */
+    saveImage?: boolean;
+}
+
+/** `editor/saveImage`: save an image of the chat to a file. */
+export interface EditorSaveImageParams {
+    /** The image bytes, base64-encoded (no `data:` prefix). */
+    base64: string;
+    mediaType: string;
+    /** The file name to suggest, e.g. `eca-image-20250101-120000.png`. */
+    defaultName: string;
 }
 
 /** `audio/transcribe`: a recording to turn into text for the prompt. */
@@ -234,6 +249,7 @@ export type ChatContentRole = 'user' | 'system' | 'assistant';
 export type ChatContent =
     | ChatTextContent
     | ChatURLContent
+    | ChatImageContent
     | ChatProgressContent
     | ChatUsageContent
     | ChatTurnUsageContent
@@ -260,6 +276,20 @@ interface ChatURLContent {
     type: 'url';
     title: string;
     url: string;
+}
+
+/**
+ * An image from the assistant, sent right after the tool call that
+ * produced it (`view_image`, an MCP tool returning an image) or by a
+ * model generating images. The bytes come inline, so remote clients
+ * can show it without access to the files.
+ */
+export interface ChatImageContent {
+    type: 'image';
+    /** e.g. 'image/png'. */
+    mediaType: string;
+    /** The image bytes, base64-encoded (no `data:` prefix). */
+    base64: string;
 }
 
 interface ChatProgressContent {

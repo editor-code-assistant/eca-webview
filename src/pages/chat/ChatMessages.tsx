@@ -7,6 +7,7 @@ import { State, useEcaDispatch } from '../../redux/store';
 import { addFlag, forkFromFlag, removeFlag, rollbackChat } from '../../redux/thunks/chat';
 import { MessageErrorFallback, captureComponentStack } from '../components/ErrorFallback';
 import { ChatHook } from './ChatHook';
+import { ChatImage } from './ChatImage';
 import './ChatMessages.scss';
 import { ChatQuestion } from './ChatQuestion';
 import { ChatReason } from './ChatReason';
@@ -152,6 +153,14 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                                     onRemove={onRemoveFlagClicked}
                                 />
                             );
+                        case 'image':
+                            return (
+                                <ChatImage
+                                    role={message.role}
+                                    mediaType={message.mediaType}
+                                    base64={message.base64}
+                                />
+                            );
                         case 'turnUsage':
                             return (
                                 <ChatTurnUsage
@@ -176,9 +185,11 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                             ? `chat-hook-${index}`
                             : message.type === 'flag'
                                 ? `chat-flag-${index}`
-                                : message.type === 'turnUsage'
-                                    ? `chat-turn-usage-${index}`
-                                    : `chat-message-${index}`;
+                                : message.type === 'image'
+                                    ? `chat-image-${index}`
+                                    : message.type === 'turnUsage'
+                                        ? `chat-turn-usage-${index}`
+                                        : `chat-message-${index}`;
 
                 // The line telling what a turn used is glued to the answer
                 // above it, see ChatMessages.scss.

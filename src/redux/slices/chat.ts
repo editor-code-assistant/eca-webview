@@ -55,6 +55,17 @@ interface ChatMessageFlag {
     contentId: string,
 }
 
+/**
+ * An image of the chat, e.g. the one `view_image` read, shown right after
+ * its tool call, see `ChatImageContent`.
+ */
+interface ChatMessageImage {
+    type: 'image',
+    role: ChatContentRole,
+    mediaType: string,
+    base64: string,
+}
+
 /** What a turn used, shown under its answer, see `ChatTurnUsageContent`. */
 interface ChatMessageTurnUsage {
     type: 'turnUsage',
@@ -66,7 +77,7 @@ interface ChatMessageTurnUsage {
     cost?: string,
 }
 
-export type ChatMessage = ChatMessageText | ChatMessageReason | ChatMessageToolCall | ChatMessageHook | ChatMessageFlag | ChatMessageTurnUsage;
+export type ChatMessage = ChatMessageText | ChatMessageReason | ChatMessageToolCall | ChatMessageHook | ChatMessageFlag | ChatMessageImage | ChatMessageTurnUsage;
 
 interface CursorPreContext {
     type: 'cursor';
@@ -426,6 +437,17 @@ function applyContentToMessages(messages: ChatMessage[], role: ChatContentRole, 
                 type: 'flag',
                 text: content.text,
                 contentId: content.contentId,
+            });
+            break;
+        }
+        // In the order it comes: right after the tool call that produced it
+        // (the server sends it after `toolCalled`), in subagents too.
+        case 'image': {
+            messages.push({
+                type: 'image',
+                role: role,
+                mediaType: content.mediaType,
+                base64: content.base64,
             });
             break;
         }

@@ -1,0 +1,145 @@
+// An image of the chat (ChatImage.tsx): a card as wide as the image, under
+// a quiet header telling its format and size, with its actions.
+.chat-image {
+    // Spans the row so ChatImage can measure the room the chat leaves.
+    display: flex;
+    min-width: 0;
+
+    .chat-image-card {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        max-width: 100%;
+        // 1px each side: CARD_BORDERS_X in ChatImage.tsx.
+        border: 1px solid color-mix(in srgb, var(--eca-base-border) 75%, transparent);
+        border-radius: 0.4em;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--eca-base-bg, #1e1e1e) 96%, var(--eca-fg, #cccccc) 4%);
+    }
+
+    .chat-image-header {
+        display: flex;
+        align-items: center;
+        gap: 0.4em;
+        min-width: 0;
+        padding: 0.25em 0.3em 0.25em 0.55em;
+        font-size: 0.8em;
+        line-height: 1.4;
+        white-space: nowrap;
+        border-bottom: 1px solid color-mix(in srgb, var(--eca-base-border) 60%, transparent);
+
+        .chat-image-icon {
+            font-size: 13px;
+            opacity: 0.55;
+            flex-shrink: 0;
+        }
+
+        .chat-image-label {
+            flex: 1 1 auto;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            opacity: 0.7;
+            cursor: default;
+        }
+
+        .chat-image-actions {
+            display: flex;
+            align-items: center;
+            gap: 0.1em;
+            flex-shrink: 0;
+            margin-left: auto;
+            padding-left: 0.6em;
+        }
+
+        button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 0.2em 0.25em;
+            border: none;
+            border-radius: 0.25em;
+            background: none;
+            color: var(--eca-fg);
+            opacity: 0.6;
+            line-height: 1;
+            cursor: pointer;
+            transition: opacity 0.1s, background 0.1s;
+
+            .codicon {
+                font-size: 14px;
+            }
+
+            &:hover:not(:disabled) {
+                opacity: 1;
+                background: color-mix(in srgb, var(--eca-fg, #cccccc) 10%, transparent);
+            }
+
+            &:focus-visible {
+                opacity: 1;
+                outline: 1px solid var(--eca-accent-fg);
+            }
+
+            &:disabled {
+                opacity: 0.25;
+                cursor: default;
+            }
+        }
+    }
+
+    .chat-image-frame {
+        display: block;
+        min-width: 0;
+        padding: 0;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        background: none;
+        color: inherit;
+        cursor: default;
+
+        &.expands {
+            cursor: zoom-in;
+        }
+
+        &.shrinks {
+            cursor: zoom-out;
+        }
+
+        &:focus-visible {
+            outline: 1px solid var(--eca-accent-fg);
+            outline-offset: -1px;
+        }
+
+        img {
+            display: block;
+            // Never wider than the card, nor past its own size.
+            max-width: 100%;
+            width: auto;
+            height: auto;
+            // Narrower than the header: centered under it.
+            margin: 0 auto;
+            transition: max-height 0.18s ease-out;
+
+            @media (prefers-reduced-motion: reduce) {
+                transition: none;
+            }
+        }
+    }
+
+    // A format the webview can't decode: the header (and its save) stays.
+    .chat-image-unsupported {
+        padding: 0.5em 0.7em;
+        font-size: 0.85em;
+        opacity: 0.6;
+    }
+}
+
+// The user's images (screenshots pasted in a prompt, shown again when the
+// chat is opened) sit at the end of the column like their bubbles, which
+// the desktop right-aligns on wide windows (eca-desktop's theme.css).
+@media (min-width: 1100px) {
+    [data-editor="desktop"] .chat-image.user {
+        justify-content: flex-end;
+    }
+}

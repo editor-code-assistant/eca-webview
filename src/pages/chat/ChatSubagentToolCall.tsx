@@ -11,6 +11,7 @@ import { ChatTextMessage } from './ChatTextMessage';
 import { ChatToolCall } from './ChatToolCall';
 import { ChatReason } from './ChatReason';
 import { ChatHook } from './ChatHook';
+import { ChatImage } from './ChatImage';
 import { ChatTime } from './ChatTime';
 import './ChatSubagentToolCall.scss';
 
@@ -100,6 +101,16 @@ function SubagentMessages({ messages, subagentChatId, depth }: { messages: ChatM
                                     statusCode={message.statusCode}
                                     output={message.output}
                                     error={message.error}
+                                />
+                            </div>
+                        );
+                    case 'image':
+                        return (
+                            <div key={`subagent-image-${index}`}>
+                                <ChatImage
+                                    role={message.role}
+                                    mediaType={message.mediaType}
+                                    base64={message.base64}
                                 />
                             </div>
                         );

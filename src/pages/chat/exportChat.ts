@@ -1,5 +1,6 @@
 import { webviewSend } from '../../hooks';
 import { Chat, ChatMessage } from '../../redux/slices/chat';
+import { base64ByteLength, formatBytes } from './ChatImage';
 
 function messagesToMarkdown(messages: ChatMessage[]): string {
     const parts: string[] = [];
@@ -45,6 +46,11 @@ function messagesToMarkdown(messages: ChatMessage[]): string {
             }
             case 'flag': {
                 parts.push(`---\n\n🚩 **${msg.text}**\n\n---`);
+                break;
+            }
+            // Not its bytes: the export stays a light text file.
+            case 'image': {
+                parts.push(`*[Image: ${msg.mediaType}, ${formatBytes(base64ByteLength(msg.base64))}]*`);
                 break;
             }
         }
