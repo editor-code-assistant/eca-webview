@@ -5,7 +5,7 @@ import { setAsideChat } from "../slices/desktop";
 import { webviewSend, webviewSendAndGet } from "../../hooks";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
 import { ChatContext, ChatSummary } from "../../protocol";
-import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, endReplay, ensureChat, incRequestId, removeContexts, removeFlagMessage, rollbackResume, setPrefillPrompt, setResumableChats } from "../slices/chat";
+import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, dismissPlanReady, endReplay, enqueuePendingPrompt, ensureChat, incRequestId, markPromptSent, markStopRequested, queuedPrompt, removeContexts, removeFlagMessage, removePendingPrompt, rollbackResume, setChatSelection, setPrefillPrompt, setQueuePaused, setResumableChats, setSteerMessage } from "../slices/chat";
 import type { State, ThunkApiType } from "../store";
 
 function refineContext(context: ChatPreContext, cursorFocus?: CursorFocus): ChatContext | null {
@@ -25,15 +25,32 @@ function refineContext(context: ChatPreContext, cursorFocus?: CursorFocus): Chat
     }
 }
 
-export const sendPrompt = createAsyncThunk<void, { chatId: string, prompt: string, model?: string, agent: string, variant?: string | null }, ThunkApiType>(
+/**
+ * Contexts sent with one prompt only (pasted images, pasted text): they
+ * live on in the conversation server-side, so they leave the composer
+ * once sent (or queued) instead of going with every follow-up.
+ */
+export function isOneShotContext(c: ChatPreContext): boolean {
+    return c.type === 'text' || (c.type === 'file' && getImagePreview(c.path) !== undefined);
+}
+
+function forgetImagePreviews(contexts: ChatPreContext[]): void {
+    contexts.forEach((c) => {
+        if (c.type === 'file') removeImagePreview(c.path);
+    });
+}
+
+export const sendPrompt = createAsyncThunk<void, { chatId: string, prompt: string, model?: string, agent: string, variant?: string | null, contexts?: ChatPreContext[] }, ThunkApiType>(
     "chat/sendPrompt",
-    async ({ prompt, chatId, model, agent, variant }, { dispatch, getState }) => {
+    async ({ prompt, chatId, model, agent, variant, contexts: queuedContexts }, { dispatch, getState }) => {
         const state = getState();
         let requestId = state.chat.chats[chatId].lastRequestId;
 
         dispatch(incRequestId(chatId));
+        dispatch(markPromptSent({ chatId, agent }));
 
-        const contexts = state.chat.chats[chatId].addedContexts;
+        // A queued prompt brings the contexts it was queued with.
+        const contexts = queuedContexts ?? state.chat.chats[chatId].addedContexts;
         // Desktop host: the chat's own trust (what its composer pill shows)
         // wins over the session mirror. Other hosts send the session value.
         const trust = isDesktop()
@@ -57,19 +74,72 @@ export const sendPrompt = createAsyncThunk<void, { chatId: string, prompt: strin
             },
         );
 
-        // Pasted images are one-shot: they were just sent with this
-        // prompt (and live on in the conversation server-side), so
+        // Pasted images and text are one-shot: they were just sent with
+        // this prompt (and live on in the conversation server-side), so
         // detach them from the chat's contexts instead of re-sending
-        // the image on every follow-up. @-added contexts stay sticky.
-        const pastedImages = contexts.filter(
-            (c) => c.type === 'file' && getImagePreview(c.path) !== undefined,
-        );
-        if (pastedImages.length > 0) {
-            dispatch(removeContexts({ chatId, contexts: pastedImages }));
-            pastedImages.forEach((c) => {
-                if (c.type === 'file') removeImagePreview(c.path);
-            });
+        // them on every follow-up. @-added contexts stay sticky. A
+        // queued prompt's left the composer when it was queued.
+        const oneShot = contexts.filter(isOneShotContext);
+        if (oneShot.length > 0) {
+            if (!queuedContexts) dispatch(removeContexts({ chatId, contexts: oneShot }));
+            forgetImagePreviews(oneShot);
         }
+    }
+);
+
+/**
+ * Queue a prompt for when the running turn ends, with what it would be
+ * sent with now: the composer's contexts (its one-shot ones go with it
+ * and leave the composer), agent, model and variant.
+ */
+export const queuePrompt = createAsyncThunk<void, { chatId: string, prompt: string }, ThunkApiType>(
+    "chat/queuePrompt",
+    async ({ chatId, prompt }, { dispatch, getState }) => {
+        const state = getState();
+        const contexts = state.chat.chats[chatId]?.addedContexts ?? [];
+        const { model, agent, variant } = promptSelection(state, chatId);
+        dispatch(enqueuePendingPrompt({ chatId, item: queuedPrompt(prompt, { contexts, agent, model, variant }) }));
+        const oneShot = contexts.filter(isOneShotContext);
+        if (oneShot.length > 0) dispatch(removeContexts({ chatId, contexts: oneShot }));
+    }
+);
+
+/**
+ * Send a queued prompt now (the next one when `id` is unset), as it was
+ * queued. `resume` also lifts a paused queue: the rest follows as turns end.
+ */
+export const sendQueuedPrompt = createAsyncThunk<void, { chatId: string, id?: string, resume?: boolean }, ThunkApiType>(
+    "chat/sendQueuedPrompt",
+    async ({ chatId, id, resume }, { dispatch, getState }) => {
+        const state = getState();
+        const queue = state.chat.chats[chatId]?.pendingPrompts ?? [];
+        const item = id ? queue.find((p) => p.id === id) : queue[0];
+        if (!item) return;
+        const selection = promptSelection(state, chatId);
+        const agent = item.agent ?? selection.agent;
+        if (!agent) return;
+        dispatch(removePendingPrompt({ chatId, id: item.id }));
+        if (resume) dispatch(setQueuePaused({ chatId, paused: false }));
+        dispatch(sendPrompt({
+            chatId,
+            prompt: item.text,
+            agent,
+            model: item.model ?? selection.model,
+            variant: item.variant !== undefined ? item.variant : selection.variant,
+            ...(item.contexts ? { contexts: item.contexts } : {}),
+        }));
+    }
+);
+
+/** Steer a queued prompt into the running turn instead of waiting. */
+export const steerQueuedPrompt = createAsyncThunk<void, { chatId: string, id: string }, ThunkApiType>(
+    "chat/steerQueuedPrompt",
+    async ({ chatId, id }, { dispatch, getState }) => {
+        const item = getState().chat.chats[chatId]?.pendingPrompts.find((p) => p.id === id);
+        if (!item) return;
+        dispatch(removePendingPrompt({ chatId, id }));
+        dispatch(steerPrompt({ chatId, message: item.text }));
+        dispatch(setSteerMessage({ chatId, message: item.text }));
     }
 );
 
@@ -89,7 +159,8 @@ export const toolCallReject = createAsyncThunk<void, { chatId: string, toolCallI
 
 export const stopPrompt = createAsyncThunk<void, { chatId: string }, ThunkApiType>(
     "chat/stopPrompt",
-    async ({ chatId }, _) => {
+    async ({ chatId }, { dispatch }) => {
+        dispatch(markStopRequested(chatId));
         webviewSend('chat/promptStop', { chatId });
     }
 );
@@ -335,6 +406,30 @@ export const sendPromptToCurrentChat = createAsyncThunk<void, { prompt: string }
         if (model && agent) {
             dispatch(sendPrompt({ prompt, chatId, model, agent, variant }));
         }
+    }
+);
+
+export const IMPLEMENT_PLAN_PROMPT = 'Implement the plan above.';
+
+/**
+ * Desktop "Plan ready": the chat switches to the code agent and asks it
+ * to carry out the plan — or, with `edit`, puts that request in the
+ * composer (before what's typed) to add to it first.
+ */
+export const implementPlan = createAsyncThunk<void, { chatId: string, edit?: boolean }, ThunkApiType>(
+    "chat/implementPlan",
+    async ({ chatId, edit }, { dispatch, getState }) => {
+        dispatch(dismissPlanReady(chatId));
+        dispatch(setChatSelection({ chatId, agent: 'code' }));
+        webviewSend('chat/selectedAgentChanged', { chatId, agent: 'code' });
+        const state = getState();
+        if (edit) {
+            const draft = state.chat.chats[chatId]?.promptDraft?.trim();
+            dispatch(setPrefillPrompt({ chatId, text: `${IMPLEMENT_PLAN_PROMPT} ${draft ?? ''}` }));
+            return;
+        }
+        const { model, variant } = promptSelection(state, chatId);
+        dispatch(sendPrompt({ chatId, prompt: IMPLEMENT_PLAN_PROMPT, agent: 'code', model, variant }));
     }
 );
 

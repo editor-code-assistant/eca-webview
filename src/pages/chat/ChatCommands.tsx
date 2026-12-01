@@ -62,6 +62,8 @@ export const ChatCommands = memo(({ chatId, input, onCommandSelected, onCompleti
 
     useEffect(() => {
         if (visible) {
+            // Each time it opens, from the first command.
+            setSelectedIndex(0);
             openPopupRef.current?.open({ anchorSelect: '.prompt-area .field', });
             onCompleting(true);
         } else {

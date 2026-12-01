@@ -59,9 +59,29 @@ const PATHS = {
     stop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/>',
     clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
     rocket: '<path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/>',
+    // The composer's queue tray and context row.
+    steer: '<path d="M4 4v7a4 4 0 0 0 4 4h12"/><path d="m15 10 5 5-5 5"/>',
+    grip: '<circle cx="9" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="18" r="1"/>',
+    pencil: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    chevUp: '<path d="m18 15-6-6-6 6"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    pause: '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
+    plus: '<path d="M5 12h14M12 5v14"/>',
+    globe: '<circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/>',
+    text: '<path d="M17 6.1H3M21 12.1H3M15.1 18H3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/>',
+    hammer: '<path d="m15 12-8.373 8.373a1 1 0 1 1-3-3L12 9"/><path d="m18 15 4-4"/><path d="m21.5 11.5-1.914-1.914A2 2 0 0 1 19 8.172V7l-2.26-2.26a6 6 0 0 0-4.202-1.756L9 2.96l.92.82A6.18 6.18 0 0 1 12 8.4V10l2 2h1.172a2 2 0 0 1 1.414.586L18.5 14.5"/>',
 } as const;
 
 export type DesktopIconName = keyof typeof PATHS;
+
+// One markup object per icon, kept: React sets innerHTML again whenever
+// the object changes, and a new one each render replaced the icon's
+// shapes on every render — so a click whose press re-rendered (pressing
+// Stop blurs the prompt) lost its target and did nothing.
+const MARKUP = Object.fromEntries(
+    Object.entries(PATHS).map(([name, html]) => [name, { __html: html }]),
+) as Record<DesktopIconName, { __html: string }>;
 
 export function DesktopIcon({ name, size = 16, className = '' }: { name: DesktopIconName; size?: number; className?: string }) {
     return (
@@ -71,7 +91,7 @@ export function DesktopIcon({ name, size = 16, className = '' }: { name: Desktop
             height={size}
             viewBox="0 0 24 24"
             aria-hidden="true"
-            dangerouslySetInnerHTML={{ __html: PATHS[name] }}
+            dangerouslySetInnerHTML={MARKUP[name]}
         />
     );
 }

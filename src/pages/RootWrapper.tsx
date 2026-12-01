@@ -175,6 +175,10 @@ const RootWrapper = () => {
     useWebviewListener('chat/inlinePrompt', (data: any) => {
         if (data?.requestId) respondWebviewRequest(data.requestId, data);
     });
+    // Desktop "+ Add context › … from your computer": the picked paths.
+    useWebviewListener('editor/pickPaths', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
 
     useWebviewListener('config/updated', (config: { [key: string]: any }) => {
         // Always update the global last-known mirrors (models list,

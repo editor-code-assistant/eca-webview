@@ -1,0 +1,43 @@
+// "Plan ready · Keep planning · Edit first · Implement with code" at the
+// end of a plan agent's turn.
+.d-plan-ready {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    margin-top: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--d-accent-line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--d-accent) 6%, var(--d-bg));
+    color: var(--d-fg);
+
+    .d-pr-ic {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: var(--d-accent-soft);
+        color: var(--d-accent);
+    }
+
+    .d-pr-tx {
+        flex: 1 1 16em;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+
+        b { font-size: 13.5px; font-weight: 600; }
+        span { font-size: 12.5px; color: var(--d-fg-muted); }
+    }
+
+    .d-pr-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-left: auto;
+    }
+}

@@ -3,11 +3,13 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { useSelector } from 'react-redux';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChatMessage } from '../../redux/slices/chat';
+import { ServerStatus } from '../../redux/slices/server';
 import { State, useEcaDispatch } from '../../redux/store';
 import { addFlag, forkFromFlag, removeFlag, retryPrompt, rollbackChat, sendPromptToCurrentChat } from '../../redux/thunks/chat';
 import { editorReadInput } from '../../redux/thunks/editor';
 import { isDesktop } from '../../desktop/link';
 import { setChangesTurn } from '../../redux/slices/desktop';
+import { DesktopPlanReady } from './desktop/DesktopPlanReady';
 import { DesktopPrompt } from './desktop/DesktopPrompt';
 import { DesktopTurnSummary } from './desktop/DesktopTurnSummary';
 import { collectFileChanges } from './desktop/workbench';
@@ -131,6 +133,15 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
         dispatch(setChangesTurn(contentId));
         workbench.openTab('changes');
     }, [dispatch, workbench]);
+
+    // Desktop: a plan agent's turn that went well ends with "Plan ready"
+    // (hand it to the code agent), while nothing else is going on and the
+    // server can take the prompt.
+    const planReady = useSelector((state: State) => !!state.chat.chats[chatId]?.planReady);
+    const turnRunning = useSelector((state: State) => state.chat.chats[chatId]?.progress !== undefined);
+    const hasCodeAgent = useSelector((state: State) => (state.server.config.chat.agents ?? []).includes('code'));
+    const serverRunning = useSelector((state: State) => state.server.status === ServerStatus.Running);
+    const showPlanReady = desktop && planReady && !turnRunning && hasCodeAgent && serverRunning && !pendingQuestion;
 
     return (
         <div className="messages-wrapper">
@@ -310,6 +321,18 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                     </motion.div>
                 );
             })}
+            {showPlanReady && (
+                <motion.div
+                    key="chat-plan-ready"
+                    className="message-row"
+                    variants={messageVariants}
+                    initial="hidden"
+                    animate="visible"
+                    transition={messageTransition}
+                >
+                    <DesktopPlanReady chatId={chatId} />
+                </motion.div>
+            )}
             {pendingQuestion && (
                 <motion.div
                     key="chat-question-standalone"

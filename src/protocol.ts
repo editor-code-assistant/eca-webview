@@ -205,7 +205,14 @@ interface McpResourceContext {
     server: string;
 }
 
-export type ChatContext = FileContext | DirectoryContext | WebContext | RepoMapContext | CursorContext | McpResourceContext;
+/** Text sent with one prompt, e.g. a long paste (ECA 0.149.1+). */
+interface TextContext {
+    type: 'text';
+    label: string;
+    content: string;
+}
+
+export type ChatContext = FileContext | DirectoryContext | WebContext | RepoMapContext | CursorContext | McpResourceContext | TextContext;
 export type ChatAgent = 'agent' | 'chat';
 
 export interface ChatPromptResult {

@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { SyncLoader } from "react-spinners";
 import { useStickyString, useWebviewListener, webviewSend, webviewSendAndGet } from "../../hooks";
 import { State, useEcaDispatch } from "../../redux/store";
-import { answerQuestion, cancelQuestion, listChats, sendPrompt, steerPrompt, steerPromptRemove, stopPrompt } from "../../redux/thunks/chat";
-import { addContext, clearPrefillPrompt, enqueuePendingPrompt, dequeuePendingPrompt, pushPromptHistory, setChatSelection, setPromptDraft, setSteerMessage } from "../../redux/slices/chat";
+import { answerQuestion, cancelQuestion, listChats, queuePrompt, sendPrompt, sendQueuedPrompt, steerPrompt, steerPromptRemove, stopPrompt } from "../../redux/thunks/chat";
+import { addContext, clearPrefillPrompt, pushPromptHistory, QueuedPrompt, removeContexts, setChatSelection, setPromptDraft, setSteerMessage } from "../../redux/slices/chat";
 import { selectInitProgressString } from "../../redux/slices/server";
 import { SelectBox } from "../components/SelectBox";
 import { ChatCommands } from "./ChatCommands";
@@ -13,12 +13,13 @@ import { ChatContexts } from "./ChatContexts";
 import { ChatFileMentions } from "./ChatFileMentions";
 import { ChatResumePicker } from "../components/ChatResumePicker";
 import './ChatPrompt.scss';
-import { ChatAgent, ChatCommand } from "../../protocol";
+import { ChatAgent, ChatCommand, ChatContext } from "../../protocol";
 import { editorReadInput } from "../../redux/thunks/editor";
 import { setImagePreview } from "../../imagePreviews";
-import { desktopAction, isDesktop } from "../../desktop/link";
-import { selectCurrentWorkspace } from "../../redux/slices/desktop";
-import { DesktopComposerBar, DesktopQueueLine } from "./desktop/DesktopComposer";
+import { desktopAction, droppedFilePath, isDesktop, keyLabel } from "../../desktop/link";
+import { selectCurrentWorkspace, selectDesktop } from "../../redux/slices/desktop";
+import { DesktopComposerBar } from "./desktop/DesktopComposer";
+import { DesktopQueueTray } from "./desktop/DesktopQueueTray";
 import { useDictation } from "../../dictation/useDictation";
 import { DictationButton, DictationNote } from "../../dictation/DictationButton";
 
@@ -26,6 +27,13 @@ interface ChatPromptProps {
     enabled: boolean,
     chatId: string,
     heroMode?: boolean,
+}
+
+const NO_PROMPTS: QueuedPrompt[] = [];
+
+/** Over 40 lines or 4,000 characters, a paste becomes an attachment (desktop). */
+function isLongPaste(text: string): boolean {
+    return text.length > 4000 || text.split('\n').length > 40;
 }
 
 export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) => {
@@ -125,8 +133,13 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
             ) ?? false;
         });
     });
-    const pendingPrompts = useSelector((state: State) => state.chat.chats[chatId]?.pendingPrompts || []);
+    const pendingPrompts = useSelector((state: State) => state.chat.chats[chatId]?.pendingPrompts ?? NO_PROMPTS);
+    const queuePaused = useSelector((state: State) => !!state.chat.chats[chatId]?.queuePaused);
+    const queuePausedReason = useSelector((state: State) => state.chat.chats[chatId]?.queuePausedReason);
     const steerMessage = useSelector((state: State) => state.chat.chats[chatId]?.steerMessage);
+    // Desktop setting: Enter queues while ECA works (Ctrl/⌘+Enter steers).
+    const enterQueues = useSelector((state: State) => desktop && selectDesktop(state)?.prefs?.enterWhileWorking === 'queue');
+    const platform = useSelector((state: State) => selectDesktop(state)?.platform);
     const pendingQuestion = useSelector((state: State) => state.chat.chats[chatId]?.pendingQuestion);
     const isAnswerMode = !!pendingQuestion && !pendingQuestion.answer && !pendingQuestion.cancelled && !!pendingQuestion.allowFreeform;
     const isQuestionPending = !!pendingQuestion && !pendingQuestion.answer && !pendingQuestion.cancelled;
@@ -144,22 +157,22 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         }
     }, [enabled, isResumableSlot, chatId]);
 
-    // Auto-send queued prompts when loading finishes
+    // Auto-send queued prompts when loading finishes — not after a
+    // stopped or failed turn (desktop): the queue waits for Send next.
+    // Nor while a queued prompt is being edited in the tray: it goes
+    // once the edit is done.
+    const [queueHold, setQueueHold] = useState(false);
     useEffect(() => {
-        if (!loading && pendingPrompts.length > 0 && selectedAgent) {
-            const nextPrompt = pendingPrompts[0];
-            dispatch(dequeuePendingPrompt(chatId));
-            dispatch(sendPrompt({ prompt: nextPrompt, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
+        if (!loading && pendingPrompts.length > 0 && selectedAgent && !queuePaused && !queueHold) {
+            dispatch(sendQueuedPrompt({ chatId }));
         }
-    }, [loading]);
+    }, [loading, queueHold]);
 
     // Desktop: send what was queued while the server wasn't ready, once
     // it is (and its config — the agent — has arrived).
     useEffect(() => {
-        if (!desktop || !enabled || loading || !selectedAgent || pendingPrompts.length === 0) return;
-        const nextPrompt = pendingPrompts[0];
-        dispatch(dequeuePendingPrompt(chatId));
-        dispatch(sendPrompt({ prompt: nextPrompt, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
+        if (!desktop || !enabled || loading || !selectedAgent || pendingPrompts.length === 0 || queuePaused) return;
+        dispatch(sendQueuedPrompt({ chatId }));
     }, [enabled, selectedAgent, chatId]);
 
     const sendPromptValue = () => {
@@ -189,14 +202,33 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
 
     const queuePromptValue = () => {
         const prompt = promptValue.trim();
-        if (prompt && loading) {
+        if (prompt && loading && !inputCompleting) {
             dispatch(pushPromptHistory(prompt));
             setHistoryIndex(-1);
             setDraftPrompt('');
-            dispatch(enqueuePendingPrompt({ chatId, prompt }));
+            dispatch(queuePrompt({ chatId, prompt }));
             setPromptValue('');
         }
     }
+
+    // Desktop "Stop and send": stop the turn, then send the draft as a
+    // new prompt once it has ended (the effect below).
+    const [sendAfterStop, setSendAfterStop] = useState<string | null>(null);
+    const stopAndSend = () => {
+        const prompt = promptValue.trim();
+        if (!prompt || inputCompleting || !loading) return;
+        dispatch(pushPromptHistory(prompt));
+        setHistoryIndex(-1);
+        setDraftPrompt('');
+        setPromptValue('');
+        setSendAfterStop(prompt);
+        dispatch(stopPrompt({ chatId }));
+    }
+    useEffect(() => {
+        if (loading || sendAfterStop === null || !selectedAgent) return;
+        dispatch(sendPrompt({ prompt: sendAfterStop, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
+        setSendAfterStop(null);
+    }, [loading, sendAfterStop]);
 
     // Desktop, server not ready: queue the prompt (sent by the effect
     // above once it is) and wake the workspace if it's asleep.
@@ -206,7 +238,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         dispatch(pushPromptHistory(prompt));
         setHistoryIndex(-1);
         setDraftPrompt('');
-        dispatch(enqueuePendingPrompt({ chatId, prompt }));
+        dispatch(queuePrompt({ chatId, prompt }));
         setPromptValue('');
         if (workspace?.status === 'sleeping') {
             desktopAction('wake', { workspaceId: workspace.id });
@@ -252,6 +284,12 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     const variantOptions = ['No variant', ...[...variants].sort()];
 
     const handleKeyDown = (e: React.KeyboardEvent) => {
+        // A completion menu (commands, @ mentions) took the key on the
+        // field first: its Enter picked an item, its Esc closed it. Not
+        // also a send, steer or stop — whether or not React has already
+        // re-rendered with the picked text.
+        if (e.nativeEvent.defaultPrevented) return;
+
         // ── Escape: layered cancel ──
         //
         // Completion menus (slash commands, @file mentions) attach their own
@@ -310,14 +348,14 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
             return;
         }
 
-        if (e.key === "Enter" && e.ctrlKey && enabled) {
-            queuePromptValue();
+        // While ECA works, Enter steers and Ctrl/⌘+Enter queues — or
+        // the other way round (desktop setting). Otherwise both send.
+        const modEnter = e.key === "Enter" && (e.ctrlKey || e.metaKey);
+        if ((modEnter || (e.key === "Enter" && !e.shiftKey)) && enabled) {
             e.preventDefault();
-            return;
-        }
-        if (e.key === "Enter" && !e.shiftKey && enabled) {
-            sendPromptValue();
-            e.preventDefault();
+            if (!loading || isAnswerMode) sendPromptValue();
+            else if (modEnter !== enterQueues) queuePromptValue();
+            else sendPromptValue();
             return;
         }
 
@@ -402,6 +440,8 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
 
     const onPromptChange = (event: React.ChangeEvent<HTMLTextAreaElement>) => {
         setPromptValue(event.target.value);
+        // "/ Commands" found nothing to list: the draft stays in the history.
+        if (draftUnderCommands.current && !draftUnderCommands.current.opened) draftUnderCommands.current = null;
         // Reset history browsing when the user types manually
         if (historyIndex !== -1) {
             setHistoryIndex(-1);
@@ -409,47 +449,152 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         }
     }
 
-    const onPaste = useCallback((e: React.ClipboardEvent) => {
+    // A pasted image: saved to a temp file, attached with a thumbnail.
+    const attachPastedImage = useCallback((file: File, mimeType: string) => {
+        const reader = new FileReader();
+        reader.onload = async () => {
+            const dataUri = reader.result as string;
+            // Strip the data:image/...;base64, prefix to get raw base64
+            const base64Data = dataUri.replace(/^data:[^;]+;base64,/, '');
+            try {
+                const result = await webviewSendAndGet('editor/saveClipboardImage', {
+                    base64Data,
+                    mimeType,
+                });
+                if (result?.path) {
+                    // Keep the bytes we already have so the context
+                    // chip can render an instant thumbnail preview
+                    // (see imagePreviews.ts for why not redux).
+                    setImagePreview(result.path, dataUri);
+                    dispatch(addContext({
+                        context: { type: 'file', path: result.path },
+                        prompt: 'system',
+                    }));
+                }
+            } catch (err) {
+                console.error('Failed to save clipboard image:', err);
+            }
+        };
+        reader.readAsDataURL(file);
+    }, [dispatch]);
+
+    // Desktop: a long paste becomes a "Pasted text" attachment, so the
+    // prompt stays readable; its note offers to paste it inline instead.
+    const addedContexts = useSelector((state: State) => state.chat.chats[chatId]?.addedContexts);
+    const [longPaste, setLongPaste] = useState<{ context: ChatContext & { type: 'text' }, start: number, end: number } | null>(null);
+    const longPasteAttached = !!longPaste && !!addedContexts?.some((c) => c === longPaste.context
+        || (c.type === 'text' && c.label === longPaste.context.label && c.content === longPaste.context.content));
+
+    const onPaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
         const items = e.clipboardData?.items;
         if (!items) return;
 
-        for (let i = 0; i < items.length; i++) {
-            const item = items[i];
-            if (item.type.startsWith('image/')) {
-                e.preventDefault();
+        // Every image pasted at once (not just the first).
+        const images = Array.from(items).filter((item) => item.type.startsWith('image/'));
+        if (images.length > 0) {
+            e.preventDefault();
+            images.forEach((item) => {
                 const file = item.getAsFile();
-                if (!file) continue;
-                const mimeType = item.type;
+                if (file) attachPastedImage(file, item.type);
+            });
+            return;
+        }
 
+        if (!desktop) return;
+        const text = e.clipboardData.getData('text/plain');
+        if (!isLongPaste(text)) return;
+        e.preventDefault();
+        const pasted = (addedContexts ?? []).filter((c) => c.type === 'text' && c.label.startsWith('Pasted text')).length;
+        const context = { type: 'text' as const, label: pasted ? `Pasted text ${pasted + 1}` : 'Pasted text', content: text };
+        dispatch(addContext({ context, prompt: 'system' }));
+        const input = e.currentTarget;
+        setLongPaste({ context, start: input.selectionStart, end: input.selectionEnd });
+    }, [dispatch, attachPastedImage, desktop, addedContexts]);
+
+    const pasteLongInline = () => {
+        if (!longPaste) return;
+        const { context, start, end } = longPaste;
+        dispatch(removeContexts({ chatId, contexts: [context] }));
+        setPromptValue(promptValue.slice(0, start) + context.content + promptValue.slice(end));
+        setLongPaste(null);
+        requestAnimationFrame(() => {
+            inputRef.current?.focus();
+            const caret = start + context.content.length;
+            inputRef.current?.setSelectionRange(caret, caret);
+        });
+    };
+
+    // Desktop: files and folders dropped on the composer become contexts
+    // (by path); images are attached with a thumbnail, like pasted ones
+    // (and saved like them when they aren't files, e.g. from a web page).
+    const [dropOver, setDropOver] = useState(false);
+    const draggingFiles = (e: React.DragEvent) => desktop && Array.from(e.dataTransfer?.types ?? []).includes('Files');
+    const onDragOver = (e: React.DragEvent) => {
+        if (!draggingFiles(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        if (!dropOver) setDropOver(true);
+    };
+    const onDragLeave = (e: React.DragEvent) => {
+        if (dropOver && !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropOver(false);
+    };
+    const onDrop = (e: React.DragEvent) => {
+        if (!draggingFiles(e)) return;
+        e.preventDefault();
+        setDropOver(false);
+        const existing = addedContexts ?? [];
+        for (const item of Array.from(e.dataTransfer.items)) {
+            if (item.kind !== 'file') continue;
+            const file = item.getAsFile();
+            if (!file) continue;
+            const path = droppedFilePath(file);
+            if (!path) {
+                if (file.type.startsWith('image/')) attachPastedImage(file, file.type);
+                continue;
+            }
+            const isDir = !!item.webkitGetAsEntry?.()?.isDirectory;
+            if (!isDir && file.type.startsWith('image/')) {
                 const reader = new FileReader();
-                reader.onload = async () => {
-                    const dataUri = reader.result as string;
-                    // Strip the data:image/...;base64, prefix to get raw base64
-                    const base64Data = dataUri.replace(/^data:[^;]+;base64,/, '');
-                    try {
-                        const result = await webviewSendAndGet('editor/saveClipboardImage', {
-                            base64Data,
-                            mimeType,
-                        });
-                        if (result?.path) {
-                            // Keep the bytes we already have so the context
-                            // chip can render an instant thumbnail preview
-                            // (see imagePreviews.ts for why not redux).
-                            setImagePreview(result.path, dataUri);
-                            dispatch(addContext({
-                                context: { type: 'file', path: result.path },
-                                prompt: 'system',
-                            }));
-                        }
-                    } catch (err) {
-                        console.error('Failed to save clipboard image:', err);
-                    }
+                reader.onload = () => {
+                    setImagePreview(path, reader.result as string);
+                    dispatch(addContext({ context: { type: 'file', path }, prompt: 'system' }));
                 };
                 reader.readAsDataURL(file);
-                break; // only handle first image
+                continue;
             }
+            const type = isDir ? 'directory' as const : 'file' as const;
+            if (existing.some((c) => c.type === type && c.path === path)) continue;
+            dispatch(addContext({ context: { type, path }, prompt: 'system' }));
         }
-    }, [dispatch]);
+        inputRef.current?.focus();
+    };
+
+    // Desktop "/ Commands": the commands list, as typing "/" opens it. A
+    // draft waits meanwhile: back when the list closes without a pick,
+    // and in the prompt history (↑) when a command replaced it.
+    const draftUnderCommands = useRef<{ text: string, opened: boolean } | null>(null);
+    const openCommands = () => {
+        if (promptValue.trim()) {
+            dispatch(pushPromptHistory(promptValue));
+            draftUnderCommands.current = { text: promptValue, opened: false };
+        }
+        setPromptValue('/');
+        requestAnimationFrame(() => {
+            inputRef.current?.focus();
+            inputRef.current?.setSelectionRange(1, 1);
+        });
+    };
+    useEffect(() => {
+        const waiting = draftUnderCommands.current;
+        if (!waiting) return;
+        if (commandCompleting) {
+            waiting.opened = true;
+            return;
+        }
+        if (!waiting.opened) return;
+        draftUnderCommands.current = null;
+        if (promptValue === '/' || promptValue === '') setPromptValue(waiting.text);
+    }, [commandCompleting]);
 
     const onFileSelected = (path: string, replaceStart: number, replaceEnd: number) => {
         const before = promptValue.substring(0, replaceStart);
@@ -493,7 +638,9 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 ? (waitingApproval
                     ? "Waiting for your approval above…"
                     : loading
-                        ? "Steer ECA, or queue a follow-up…"
+                        ? (enterQueues
+                            ? `Queue a follow-up, or steer ECA (${keyLabel('Mod+Enter', platform)})…`
+                            : `Steer ECA, or queue a follow-up (${keyLabel('Mod+Enter', platform)})…`)
                         : `${selectedAgent === 'plan' ? 'Plan, research, explore…' : 'Code, ask, build…'}   @ adds context · / for commands`)
                 : selectedAgent === 'plan'
                     ? "Plan, research, explore..."
@@ -509,8 +656,9 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         else queueUntilServerReady();
         inputRef.current?.focus();
     };
-    const cancelPendingPrompts = () => {
-        pendingPrompts.forEach(() => dispatch(dequeuePendingPrompt(chatId)));
+    // The tray's steer Edit: back into the composer, before what's typed.
+    const takeBack = (text: string) => {
+        setPromptValue(promptValue.trim() ? `${text}\n${promptValue}` : text);
         inputRef.current?.focus();
     };
 
@@ -527,7 +675,31 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 },
             }}
             className={['prompt-area', heroMode && 'hero', isFocused && 'focused', loading && 'running', waitingApproval && 'waiting-approval', !enabled && 'waiting', shake && 'shake'].filter(Boolean).join(' ')}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+            onDrop={onDrop}
         >
+            {dropOver && (
+                <div className="d-drop-overlay" aria-hidden="true">
+                    <i className="codicon codicon-cloud-upload" />
+                    <b>Drop to add as context</b>
+                    <span>Files and folders by their path · images attached</span>
+                </div>
+            )}
+            {desktop && (
+                <DesktopQueueTray
+                    chatId={chatId}
+                    steer={steerMessage}
+                    queue={pendingPrompts}
+                    paused={queuePaused}
+                    pausedReason={queuePausedReason}
+                    loading={loading}
+                    waitingApproval={waitingApproval}
+                    waitingForServer={!enabled}
+                    onTakeBack={takeBack}
+                    onEditing={setQueueHold}
+                />
+            )}
             <AnimatePresence initial={false}>
                 {currentProgress && (
                     <motion.div
@@ -581,7 +753,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                     onClose={() => setResumePickerOpen(false)}
                 />
             )}
-            <ChatContexts enabled={enabled} chatId={chatId} />
+            <ChatContexts enabled={enabled} chatId={chatId} onCommands={desktop ? openCommands : undefined} />
             <ChatCommands
                 input={inputRef.current}
                 chatId={chatId}
@@ -610,6 +782,13 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 disabled={isQuestionPending && !isAnswerMode}
                 aria-label={isAnswerMode ? "Answer question" : "Chat prompt"}
             />
+            {desktop && longPaste && longPasteAttached && (
+                <div className="d-paste-note">
+                    <i className="codicon codicon-note" aria-hidden="true" />
+                    <span>The long paste became an attachment ({longPaste.context.content.split('\n').length} lines), so the prompt stays readable.</span>
+                    <a role="button" tabIndex={0} onClick={pasteLongInline} onKeyDown={(e) => { if (e.key === 'Enter') pasteLongInline(); }}>Paste it inline instead</a>
+                </div>
+            )}
             {!desktop && enabled && (
                 <div className="toolbar">
                     <SelectBox
@@ -668,7 +847,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                     </AnimatePresence>
                 </div>
             )}
-            {steerMessage && (
+            {!desktop && steerMessage && (
                 <div className="steer-indicator" title={steerMessage}>
                     <span
                         className="steer-text"
@@ -693,9 +872,6 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
             )}
             {desktop ? (
                 <>
-                    {pendingPrompts.length > 0 && (
-                        <DesktopQueueLine count={pendingPrompts.length} waitingForServer={!enabled} onCancel={cancelPendingPrompts} />
-                    )}
                     <DesktopComposerBar
                         chatId={chatId}
                         enabled={enabled}
@@ -711,8 +887,11 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                         onModel={handleModelChanged}
                         onVariant={(variant) => dispatch(setChatSelection({ chatId, variant }))}
                         canSend={desktopCanSend}
-                        showStop={loading && !promptValue.trim()}
+                        enterQueues={enterQueues}
                         onSend={desktopSend}
+                        onSteer={() => { sendPromptValue(); inputRef.current?.focus(); }}
+                        onQueue={() => { queuePromptValue(); inputRef.current?.focus(); }}
+                        onStopAndSend={() => { stopAndSend(); inputRef.current?.focus(); }}
                         onStop={onStop}
                         focusInput={() => inputRef.current?.focus()}
                         dictation={dictation}

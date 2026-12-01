@@ -109,6 +109,7 @@ function setPrefs(patch: Partial<DesktopPrefs>): void {
 
 export function GeneralSection() {
     const p = usePrefs();
+    const platform = useSelector(selectDesktop)?.platform;
     const sleepAfter = p.autoSleepMinutes ?? 30;
     const maxAwake = p.maxAwakeWorkspaces ?? 3;
     const minutes = (n: number) => (n === 0 ? 'Never' : n % 60 === 0 ? `${n / 60} hour${n === 60 ? '' : 's'}` : `${n} minutes`);
@@ -163,6 +164,16 @@ export function GeneralSection() {
                             value={p.deleteMode ?? 'undo'}
                             options={[['undo', 'Delete with undo'], ['confirm', 'Always ask']]}
                             onChange={(v) => setPrefs({ deleteMode: v })}
+                        />
+                    </Row>
+                    <Row
+                        title="While ECA works, Enter"
+                        desc={`Steering adds your message to what ECA is doing, at its next step; a queued one is sent when it finishes. ${keyLabel('Mod+Enter', platform)} does the other.`}
+                    >
+                        <Seg
+                            value={p.enterWhileWorking ?? 'steer'}
+                            options={[['steer', 'Steers'], ['queue', 'Queues']]}
+                            onChange={(v) => setPrefs({ enterWhileWorking: v })}
                         />
                     </Row>
                 </Card>

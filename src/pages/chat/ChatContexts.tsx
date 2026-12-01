@@ -1,13 +1,23 @@
 import { memo, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { WorkspaceFolder } from "../../protocol";
-import { addContext, ChatPreContext, CursorFocus, removeContext } from "../../redux/slices/chat";
+import { addContext, ChatPreContext, CursorFocus, removeContext, removeContexts, setPromptDraft } from "../../redux/slices/chat";
 import { State, useEcaDispatch } from "../../redux/store";
 import { queryContext } from "../../redux/thunks/chat";
+import { editorReadInput } from "../../redux/thunks/editor";
+import { webviewSendAndGet } from "../../hooks";
+import { isDesktop, shellMenu } from "../../desktop/link";
 import { pathBasename, relativizeFromRoot } from "../../util";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
 import { ToolTip } from "../components/ToolTip";
 import './ChatContexts.scss';
+
+/** "Pasted text" chips (a `text` context): lines and weight. */
+function textStats(content: string): string {
+    const lines = content.split('\n').length;
+    const kb = new Blob([content]).size / 1024;
+    return `${lines} line${lines === 1 ? '' : 's'} · ${kb < 10 ? kb.toFixed(1) : Math.round(kb)} KB`;
+}
 
 const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp'];
 
@@ -19,6 +29,8 @@ function isImagePath(path: string): boolean {
 interface Props {
     chatId: string,
     enabled: boolean,
+    /** Desktop: the row's "/ Commands" button. */
+    onCommands?: () => void,
 }
 
 function absPathToFilename(path: string) {
@@ -47,6 +59,8 @@ function contextLabel(context: ChatPreContext, cursorFocus: CursorFocus | undefi
             return `cursor (${filename}:${startLine}:${startCharacter})`;
         case 'mcpResource':
             return context.server + ':' + context.name;
+        case 'text':
+            return context.label;
         default:
             return 'Unknown Context';
     }
@@ -89,6 +103,9 @@ function contextIcon(context: ChatPreContext): React.ReactNode {
         case 'mcpResource':
             icon = 'file-code';
             break;
+        case 'text':
+            icon = 'note';
+            break;
         default:
             icon = 'question';
             break;
@@ -97,8 +114,14 @@ function contextIcon(context: ChatPreContext): React.ReactNode {
     return (<i className={`context-icon ${context.type} codicon codicon-${icon}`}></i>);
 }
 
-export const ChatContexts = memo(({ chatId, enabled }: Props) => {
+export const ChatContexts = memo(({ chatId, enabled, onCommands }: Props) => {
     const [query, setQuery] = useState('');
+    // Desktop: "+ Add context" is a menu; its "Search the workspace"
+    // opens the search below. A pasted text's chip opens its preview.
+    const desktop = isDesktop();
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [previewAt, setPreviewAt] = useState<number | null>(null);
+    const promptDraft = useSelector((state: State) => state.chat.chats[chatId]?.promptDraft ?? '');
     const contexts = useSelector((state: State) => state.chat.contexts);
     // Optional-chain + default: `chats[chatId]` can be transiently
     // missing right after the parent re-renders following a host-
@@ -117,7 +140,8 @@ export const ChatContexts = memo(({ chatId, enabled }: Props) => {
         dispatch(queryContext({
             chatId,
             query: query,
-            contexts: addedContexts
+            // A pasted text has nothing to do with the suggestions.
+            contexts: addedContexts.filter((c) => c.type !== 'text'),
         }));
     }, [query, addedContexts]);
 
@@ -145,10 +169,116 @@ export const ChatContexts = memo(({ chatId, enabled }: Props) => {
         (context) => context.type !== 'cursor' || !!cursorFocus,
     );
 
+    const has = (type: 'file' | 'directory', path: string) =>
+        addedContexts.some((c) => c.type === type && c.path === path);
+
+    // Desktop: files or a folder picked in the OS dialog (several at once).
+    const addFromComputer = async (kind: 'files' | 'folder') => {
+        const root = workspaceFolders[0]?.uri;
+        let paths: string[] = [];
+        try {
+            const result = await webviewSendAndGet('editor/pickPaths', { kind, ...(root ? { defaultUri: root } : {}) }, 30 * 60_000);
+            paths = Array.isArray(result?.paths) ? result.paths : [];
+        } catch {
+            paths = [];
+        }
+        const type = kind === 'folder' ? 'directory' : 'file';
+        paths.filter((p) => !has(type, p)).forEach((p) => {
+            dispatch(addContext({ context: { type, path: p }, prompt: 'system' }));
+        });
+    };
+
+    const addWebPage = async () => {
+        const answer = (await dispatch(editorReadInput({ message: 'Web page to add as context (its URL)' }))).payload as string | null;
+        const text = answer?.trim();
+        if (!text) return;
+        const url = /^https?:\/\//i.test(text) ? text : `https://${text}`;
+        try {
+            new URL(url);
+        } catch {
+            return;
+        }
+        if (!addedContexts.some((c) => c.type === 'web' && c.url === url)) {
+            dispatch(addContext({ context: { type: 'web', url }, prompt: 'system' }));
+        }
+    };
+
+    const pickAdd = async (el: HTMLElement) => {
+        const id = await shellMenu(el, [
+            { header: 'Add context' },
+            { id: 'search', icon: 'search', label: 'Search the workspace', desc: 'Files, folders and MCP resources by name' },
+            { id: 'files', icon: 'file', label: 'Files from your computer…', desc: 'Also outside the workspace' },
+            { id: 'folder', icon: 'folder', label: 'A folder from your computer…', desc: 'ECA can look through what it holds' },
+            { id: 'web', icon: 'globe', label: 'Web page…', desc: 'ECA fetches it when you send' },
+            { sep: true },
+            { id: 'hint', icon: 'upload', label: 'Or drop and paste', desc: 'Drop files on the composer; paste images or long text', disabled: true },
+        ], { side: 'top', width: 330 });
+        if (id === 'search') setSearchOpen(true);
+        else if (id === 'files' || id === 'folder') void addFromComputer(id);
+        else if (id === 'web') void addWebPage();
+    };
+
+    // A long paste back into the prompt, as text.
+    const pasteInline = (context: ChatPreContext) => {
+        if (context.type !== 'text') return;
+        dispatch(removeContexts({ chatId, contexts: [context] }));
+        dispatch(setPromptDraft({ chatId, text: promptDraft ? `${promptDraft}\n${context.content}` : context.content }));
+        setPreviewAt(null);
+    };
+
     return (
         <div className="contexts">
-            <button disabled={!enabled} data-tooltip-id="add-context" className="add">@{visibleContexts.length === 0 ? " Add context" : ""}</button>
+            {desktop ? (
+                <button
+                    type="button"
+                    disabled={!enabled}
+                    data-tooltip-id="add-context"
+                    className="add d-add"
+                    aria-label="Add context"
+                    title="Files, folders, web pages — or drop files and paste images or long text"
+                    onClick={(e) => void pickAdd(e.currentTarget)}
+                >
+                    <i className="codicon codicon-add" aria-hidden="true" />{visibleContexts.length === 0 ? 'Add context' : ''}
+                </button>
+            ) : (
+                <button disabled={!enabled} data-tooltip-id="add-context" className="add">@{visibleContexts.length === 0 ? " Add context" : ""}</button>
+            )}
             {enabled && visibleContexts.map((context, index) => {
+                if (context.type === 'text') {
+                    // A long paste: its chip shows how long it is; on
+                    // desktop a click shows it (with Paste inline instead).
+                    return (
+                        <span key={index} className="text-context-wrap">
+                            <span
+                                className="added-context text-context"
+                                role="button"
+                                title={desktop ? 'See it' : 'Remove'}
+                                onClick={() => (desktop ? setPreviewAt(previewAt === index ? null : index) : onContextRemoved(context))}
+                            >
+                                {contextIcon(context)}
+                                {context.label}
+                                <span className="sub">{textStats(context.content).split(' · ')[0]}</span>
+                            </span>
+                            {desktop && previewAt === index && (
+                                <span className="text-preview" role="dialog" aria-label={context.label}>
+                                    <span className="tp-head">
+                                        <b>{context.label}</b>
+                                        <span className="sub">{textStats(context.content)} · sent with the prompt</span>
+                                        <button type="button" className="tp-x" aria-label="Close" onClick={() => setPreviewAt(null)}>
+                                            <i className="codicon codicon-close" />
+                                        </button>
+                                    </span>
+                                    <pre>{context.content.split('\n').slice(0, 14).join('\n')}</pre>
+                                    <span className="tp-foot">
+                                        <button type="button" onClick={() => pasteInline(context)}>Paste it inline instead</button>
+                                        <span className="sp" />
+                                        <button type="button" className="ghost" onClick={() => { setPreviewAt(null); onContextRemoved(context); }}>Remove</button>
+                                    </span>
+                                </span>
+                            )}
+                        </span>
+                    );
+                }
                 // Pasted images render as a thumbnail chip (preview bytes
                 // captured at paste time); other contexts keep the
                 // icon+label chip.
@@ -175,11 +305,25 @@ export const ChatContexts = memo(({ chatId, enabled }: Props) => {
                     </span>
                 );
             })}
+            {desktop && onCommands && (
+                <button
+                    type="button"
+                    className="d-cmd-btn"
+                    disabled={!enabled}
+                    title="Commands (type / in the prompt)"
+                    onClick={onCommands}
+                >
+                    <b>/</b>Commands
+                </button>
+            )}
             <ToolTip id="add-context"
                 delayHide={5}
                 delayShow={5}
                 globalCloseEvents={{ escape: true, clickOutsideAnchor: true }}
-                openOnClick
+                {...(desktop
+                    // Desktop: opened by the menu's "Search the workspace".
+                    ? { isOpen: searchOpen, setIsOpen: setSearchOpen, openEvents: {}, closeEvents: {} }
+                    : { openOnClick: true })}
                 className="scrollable"
                 clickable
                 place="top-start">

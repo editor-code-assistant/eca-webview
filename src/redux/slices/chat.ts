@@ -1,5 +1,6 @@
 import { createSlice } from "@reduxjs/toolkit";
 import { ChatAgent, ChatCommand, ChatContent, ChatContentReceivedParams, ChatContentRole, ChatContext, ChatFile, ChatSummary, ContextBreakdown, PendingQuestion, ProviderQuota, SubagentDetails, TaskDetails, ToolCallDetails, ToolCallOrigin, ToolCallOutput, ToolCallProgress } from "../../protocol";
+import { isDesktop } from "../../desktop/link";
 import { newChatId } from "../../util";
 
 interface ChatMessageText {
@@ -94,6 +95,29 @@ interface CursorPreContext {
 
 export type ChatPreContext = (ChatContext | CursorPreContext);
 
+/**
+ * A prompt waiting for the current turn to end, as it was when queued:
+ * it's sent with the contexts, agent, model and variant of that moment
+ * (unset: the chat's when it goes).
+ */
+export interface QueuedPrompt {
+    id: string,
+    text: string,
+    contexts?: ChatPreContext[],
+    agent?: string,
+    model?: string,
+    variant?: string | null,
+    /** A steer ECA hadn't read when its turn ended. */
+    wasSteer?: boolean,
+}
+
+let queuedPromptSeq = 0;
+
+/** A queue item for `enqueuePendingPrompt`. */
+export function queuedPrompt(text: string, snapshot: Omit<QueuedPrompt, 'id' | 'text'> = {}): QueuedPrompt {
+    return { id: `queued-${++queuedPromptSeq}`, text, ...snapshot };
+}
+
 export interface Chat {
     id: string,
     title?: string,
@@ -110,7 +134,26 @@ export interface Chat {
      * starts, see `processContentEvent`.
      */
     turnUsageShown?: boolean,
-    pendingPrompts: string[],
+    /** Prompts sent one by one as turns end (Ctrl/⌘+Enter while ECA works). */
+    pendingPrompts: QueuedPrompt[],
+    /**
+     * Desktop: the queue waits for the user (its tray's Send next) — the
+     * turn before it was stopped or failed, so carrying on by itself
+     * would surprise.
+     */
+    queuePaused?: boolean,
+    queuePausedReason?: 'stopped' | 'failed',
+    /** The user stopped the running turn: its end pauses the queue. */
+    stopRequested?: boolean,
+    /** The agent the last prompt was sent with (turns don't tell). */
+    turnAgent?: string,
+    /**
+     * Desktop: the last turn, sent with the `plan` agent, ended well (not
+     * stopped or failed, no queued prompt after it) — the chat offers to
+     * hand the plan to the `code` agent. Cleared by the next prompt or
+     * once the offer is answered.
+     */
+    planReady?: boolean,
     steerMessage?: string,
     /**
      * One-shot text to load into the prompt input. Set by the
@@ -691,6 +734,9 @@ function processContentEvent(state: ChatState, payload: ChatContentReceivedParam
                     break;
                 }
                 case 'finished': {
+                    // A turn ends twice: its own `finished` and the one
+                    // `chat/statusChanged` idle brings (RootWrapper).
+                    const turnEnded = chat.progress !== undefined;
                     chat.progress = undefined;
                     // A stopped prompt never emits reasonFinished — finalize
                     // any reason still 'thinking' so it doesn't spin forever.
@@ -707,9 +753,25 @@ function processContentEvent(state: ChatState, payload: ChatContentReceivedParam
                     });
                     // Merge unconsumed steer into pending prompts queue
                     if (chat.steerMessage) {
-                        chat.pendingPrompts.unshift(chat.steerMessage);
+                        chat.pendingPrompts.unshift(queuedPrompt(chat.steerMessage, { wasSteer: true }));
                         chat.steerMessage = undefined;
                     }
+                    // Desktop: a stopped or failed turn doesn't hand over
+                    // to the queue; it waits for the user's Send next.
+                    if (isDesktop() && (chat.stopRequested || content.error) && chat.pendingPrompts.length > 0) {
+                        chat.queuePaused = true;
+                        chat.queuePausedReason = content.error ? 'failed' : 'stopped';
+                    }
+                    // Desktop: a plan that came out well can go to the
+                    // code agent (see `planReady`) — told by the first
+                    // of the two ends, which knows whether it was stopped.
+                    if (content.error) {
+                        chat.planReady = false;
+                    } else if (turnEnded) {
+                        chat.planReady = isDesktop() && chat.turnAgent === 'plan' && !chat.stopRequested
+                            && !chat.replaying && chat.pendingPrompts.length === 0;
+                    }
+                    chat.stopRequested = false;
                     if (content.error) markTurnError(chat, content.error);
                     break;
                 }
@@ -1026,11 +1088,11 @@ export const chatSlice = createSlice({
         setFiles: (state, action) => {
             state.files = action.payload.files;
         },
-        enqueuePendingPrompt: (state, action) => {
-            const { chatId, prompt } = action.payload;
+        enqueuePendingPrompt: (state, action: { payload: { chatId: string, item: QueuedPrompt } }) => {
+            const { chatId, item } = action.payload;
             const chat = state.chats[chatId];
             if (chat) {
-                chat.pendingPrompts.push(prompt);
+                chat.pendingPrompts.push(item);
             }
         },
         dequeuePendingPrompt: (state, action) => {
@@ -1039,6 +1101,54 @@ export const chatSlice = createSlice({
             if (chat && chat.pendingPrompts.length > 0) {
                 chat.pendingPrompts.shift();
             }
+            if (chat && chat.pendingPrompts.length === 0) chat.queuePaused = false;
+        },
+        removePendingPrompt: (state, action: { payload: { chatId: string, id: string } }) => {
+            const chat = state.chats[action.payload.chatId];
+            if (!chat) return;
+            chat.pendingPrompts = chat.pendingPrompts.filter((p) => p.id !== action.payload.id);
+            if (chat.pendingPrompts.length === 0) chat.queuePaused = false;
+        },
+        /** Move a queued prompt to position `to` (0 = sent next). */
+        movePendingPrompt: (state, action: { payload: { chatId: string, id: string, to: number } }) => {
+            const chat = state.chats[action.payload.chatId];
+            if (!chat) return;
+            const from = chat.pendingPrompts.findIndex((p) => p.id === action.payload.id);
+            if (from < 0) return;
+            const [item] = chat.pendingPrompts.splice(from, 1);
+            const to = Math.max(0, Math.min(chat.pendingPrompts.length, action.payload.to));
+            chat.pendingPrompts.splice(to, 0, item);
+        },
+        editPendingPrompt: (state, action: { payload: { chatId: string, id: string, text: string } }) => {
+            const item = state.chats[action.payload.chatId]?.pendingPrompts.find((p) => p.id === action.payload.id);
+            if (item) item.text = action.payload.text;
+        },
+        clearPendingPrompts: (state, action: { payload: string }) => {
+            const chat = state.chats[action.payload];
+            if (!chat) return;
+            chat.pendingPrompts = [];
+            chat.queuePaused = false;
+        },
+        setQueuePaused: (state, action: { payload: { chatId: string, paused: boolean } }) => {
+            const chat = state.chats[action.payload.chatId];
+            if (chat) chat.queuePaused = action.payload.paused && chat.pendingPrompts.length > 0;
+        },
+        /** The user stopped the turn (see `queuePaused`). */
+        markStopRequested: (state, action: { payload: string }) => {
+            const chat = state.chats[action.payload];
+            if (chat && chat.progress !== undefined) chat.stopRequested = true;
+        },
+        /** A prompt went out with `agent` (see `turnAgent`, `planReady`). */
+        markPromptSent: (state, action: { payload: { chatId: string, agent: string } }) => {
+            const chat = state.chats[action.payload.chatId];
+            if (!chat) return;
+            chat.turnAgent = action.payload.agent;
+            chat.planReady = false;
+        },
+        /** The plan's "Keep planning" (or the hand-over, once made). */
+        dismissPlanReady: (state, action: { payload: string }) => {
+            const chat = state.chats[action.payload];
+            if (chat) chat.planReady = false;
         },
         setSteerMessage: (state, action) => {
             const { chatId, message } = action.payload;
@@ -1252,6 +1362,14 @@ export const {
     setFiles,
     enqueuePendingPrompt,
     dequeuePendingPrompt,
+    removePendingPrompt,
+    movePendingPrompt,
+    editPendingPrompt,
+    clearPendingPrompts,
+    setQueuePaused,
+    markStopRequested,
+    markPromptSent,
+    dismissPlanReady,
     setSteerMessage,
     clearSteerMessage,
     pushPromptHistory,

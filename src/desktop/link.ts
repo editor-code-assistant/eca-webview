@@ -52,6 +52,8 @@ export interface DesktopPrefs {
     autoSleepMinutes?: number;
     maxAwakeWorkspaces?: number;
     deleteMode?: 'undo' | 'confirm';
+    /** What Enter does while ECA works (Ctrl/⌘+Enter does the other). Unset = steer. */
+    enterWhileWorking?: 'steer' | 'queue';
     serverBinaryPath?: string;
     resolveShellEnv?: boolean;
     shellEnvResolutionTimeoutMs?: number;
@@ -106,6 +108,16 @@ export interface DesktopState {
 }
 
 export const isDesktop = (): boolean => editorName() === 'desktop';
+
+/** Filesystem path of a dropped file (eca-desktop's preload), or null. */
+export function droppedFilePath(file: File): string | null {
+    const api = (window as unknown as { ecaDesktop?: { pathForFile?: (f: File) => string } }).ecaDesktop;
+    try {
+        return api?.pathForFile?.(file) || null;
+    } catch {
+        return null;
+    }
+}
 
 /** Ask the shell to do something (open a chat, a menu, the palette…). */
 export function desktopAction(type: string, data: Record<string, unknown> = {}): void {

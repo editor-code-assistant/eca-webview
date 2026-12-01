@@ -92,6 +92,113 @@
         }
     }
 
+    // Desktop: "+ Add context" (a menu) and "/ Commands" at the row's end.
+    .add.d-add {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25em;
+        border-style: dashed;
+
+        .codicon { font-size: 0.95em; }
+        &:hover:not(:disabled) { border-style: solid; }
+    }
+    .d-cmd-btn {
+        margin: 0.2em 0 0.2em auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35em;
+        padding: 0.2em 0.45em;
+        border: 0;
+        border-radius: 0.3em;
+        background: none;
+        font: inherit;
+        font-size: 0.85em;
+        color: var(--eca-input-fg);
+        opacity: 0.6;
+        cursor: pointer;
+
+        b { font-family: var(--eca-editor-font-family, monospace); font-weight: 600; }
+        &:hover:not(:disabled) { opacity: 1; background: color-mix(in srgb, var(--eca-input-fg) 8%, transparent); }
+        &:disabled { cursor: default; }
+    }
+
+    // A long paste (`text` context): label, its length; desktop shows it
+    // in a small preview over the composer.
+    .text-context-wrap { position: relative; display: inline-flex; }
+    .added-context.text-context {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.2em;
+
+        .sub { opacity: 0.6; margin-left: 0.3em; }
+        &:hover .context-icon:before { content: "\eb26"; } // keep the note icon (click previews)
+    }
+    .text-preview {
+        position: absolute;
+        left: 0;
+        bottom: calc(100% + 6px);
+        z-index: 20;
+        width: min(30em, 70vw);
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--eca-base-border);
+        border-radius: 8px;
+        background: var(--eca-panel-bg);
+        box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+        overflow: hidden;
+        font-size: 0.9em;
+
+        .tp-head {
+            display: flex;
+            align-items: center;
+            gap: 0.6em;
+            padding: 0.45em 0.7em;
+            border-bottom: 1px solid var(--eca-base-border);
+
+            .sub { opacity: 0.6; font-size: 0.9em; }
+        }
+        .tp-x {
+            margin-left: auto;
+            border: 0;
+            background: none;
+            color: inherit;
+            cursor: pointer;
+            opacity: 0.7;
+            &:hover { opacity: 1; }
+        }
+        pre {
+            margin: 0;
+            padding: 0.6em 0.7em;
+            max-height: 14em;
+            overflow: hidden;
+            font-family: var(--eca-editor-font-family, monospace);
+            font-size: 0.9em;
+            line-height: 1.5;
+            white-space: pre;
+            opacity: 0.85;
+        }
+        .tp-foot {
+            display: flex;
+            align-items: center;
+            gap: 0.5em;
+            padding: 0.45em 0.7em;
+            border-top: 1px solid var(--eca-base-border);
+
+            .sp { flex: 1; }
+            button {
+                border: 1px solid var(--eca-base-border);
+                border-radius: 6px;
+                background: none;
+                color: inherit;
+                font: inherit;
+                padding: 0.2em 0.7em;
+                cursor: pointer;
+                &:hover { background: color-mix(in srgb, var(--eca-input-fg) 8%, transparent); }
+                &.ghost { border-color: transparent; opacity: 0.8; }
+            }
+        }
+    }
+
     // Pasted-image chip: thumbnail preview instead of icon+filename.
     // Same interaction contract as regular chips (click removes) —
     // hover dims the image and reveals a centered ✕ overlay.
@@ -134,3 +241,7 @@
         }
     }
 }
+
+// Desktop: chips stay on the row's centre line next to image thumbnails
+// (several images can be pasted or dropped at once).
+[data-editor="desktop"] .contexts { align-items: center; }

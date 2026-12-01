@@ -263,10 +263,14 @@ export function respondRequest(requestId: string, value: any | null) {
     }
 }
 
+// Two requests can start in the same millisecond (e.g. several images
+// pasted at once): a counter keeps their ids apart.
+let requestSeq = 0;
+
 export function webviewSendAndGet<T>(
     type: string, data: T, timeoutMs = 30000,
 ): Promise<any> {
-    const requestId = Date.now().toString();
+    const requestId = `${Date.now()}-${++requestSeq}`;
     const promise = new Promise<any | null>((resolve, reject) => {
         pendingSyncRequests.set(requestId, { resolve, reject });
 

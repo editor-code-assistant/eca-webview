@@ -1,0 +1,152 @@
+// The desktop composer's tray: the steer, then the queue. It spans the
+// top of the composer card (eca-desktop's theme.css pads the card
+// 0.6em 1em), above the progress line and the contexts.
+
+.d-qtray {
+    flex: 0 0 auto;
+    width: calc(100% + 2em);
+    margin: -0.6em -1em 0.25em;
+    padding: 5px 6px 4px;
+    border-bottom: 1px solid var(--d-border);
+    border-radius: 8px 8px 0 0;
+    background: color-mix(in srgb, var(--d-bg-panel) 70%, transparent);
+    box-sizing: border-box;
+    font-size: 12.5px;
+    color: var(--d-fg);
+}
+
+.d-qt-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 6px 3px;
+    font-size: 11px;
+    color: var(--d-fg-subtle);
+
+    b {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--d-fg-muted);
+    }
+    .sp { flex: 1; }
+
+    .lnk {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        padding: 1px 5px;
+        font: inherit;
+        font-size: 11px;
+        color: var(--d-fg-muted);
+        cursor: pointer;
+
+        &:hover:not(:disabled) { background: var(--d-bg-hover); color: var(--d-fg); }
+        &:disabled { opacity: 0.5; cursor: default; }
+        &.primary { color: var(--d-accent); }
+    }
+
+    &.paused, &.paused b { color: var(--d-warn); }
+    &.wait, &.wait b { color: var(--d-approval); }
+}
+
+.d-qt-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 28px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    outline: none;
+
+    &:hover, &:focus-visible, &:focus-within, &.editing { background: var(--d-bg-hover); }
+    &:focus-visible { box-shadow: inset 0 0 0 1px var(--d-accent-line); }
+
+    .grip { display: grid; place-items: center; color: var(--d-fg-subtle); opacity: 0.6; cursor: grab; }
+    .n {
+        flex: none;
+        width: 18px;
+        height: 18px;
+        display: grid;
+        place-items: center;
+        border-radius: 5px;
+        background: var(--d-bg-active);
+        color: var(--d-fg-muted);
+        font-size: 10.5px;
+        font-weight: 700;
+    }
+    .tag {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 7px;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--d-accent) 14%, transparent);
+        color: var(--d-accent);
+        font-size: 11px;
+        font-weight: 600;
+    }
+    .txt {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--d-fg);
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        cursor: text;
+    }
+    .meta { flex: none; color: var(--d-fg-subtle); font-size: 11px; white-space: nowrap; }
+    .acts { display: none; flex: none; align-items: center; gap: 1px; }
+
+    &:hover, &:focus-visible, &:focus-within {
+        .acts { display: inline-flex; }
+        .meta { display: none; }
+    }
+
+    .qa {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        height: 22px;
+        padding: 0 6px;
+        border: 0;
+        border-radius: 5px;
+        background: none;
+        font: inherit;
+        font-size: 11.5px;
+        color: var(--d-fg-muted);
+        cursor: pointer;
+
+        &:hover:not(:disabled) { background: var(--d-bg-active); color: var(--d-fg); }
+        &:disabled { opacity: 0.35; cursor: default; }
+        &.now { color: var(--d-accent); }
+    }
+
+    .ed {
+        flex: 1;
+        min-width: 0;
+        padding: 3px 8px;
+        border: 1px solid var(--d-accent-line);
+        border-radius: 6px;
+        background: var(--d-bg);
+        box-shadow: 0 0 0 3px var(--d-accent-soft);
+        font: inherit;
+        color: var(--d-fg);
+        outline: none;
+    }
+    .edhint { flex: none; color: var(--d-fg-subtle); font-size: 11px; }
+
+    &.dragging { opacity: 0.45; }
+    &.drop-before { box-shadow: inset 0 2px 0 var(--d-accent); }
+    &.drop-after { box-shadow: inset 0 -2px 0 var(--d-accent); }
+}

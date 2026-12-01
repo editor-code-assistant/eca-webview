@@ -31,7 +31,7 @@ interface NavItem {
 
 const NAV: Array<{ group: string } | NavItem> = [
     { group: 'App' },
-    { id: 'general', label: 'General', icon: 'sliders', keywords: 'startup restore reopen launch sleep idle memory awake delete undo confirm notifications alerts approval finished' },
+    { id: 'general', label: 'General', icon: 'sliders', keywords: 'startup restore reopen launch sleep idle memory awake delete undo confirm notifications alerts approval finished enter steer queue send keys' },
     { id: 'appearance', label: 'Appearance', icon: 'palette', keywords: 'theme dark light system custom themes accent color text size font code zoom width density compact' },
     { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', keywords: 'keys hotkeys keybindings' },
     { group: 'AI' },

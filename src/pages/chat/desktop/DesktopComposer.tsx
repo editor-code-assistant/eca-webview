@@ -68,8 +68,12 @@ interface BarProps {
     onModel: (model: string) => void;
     onVariant: (variant: string | null) => void;
     canSend: boolean;
-    showStop: boolean;
+    /** While ECA works, Enter queues (setting); Ctrl/⌘+Enter steers. */
+    enterQueues: boolean;
     onSend: () => void;
+    onSteer: () => void;
+    onQueue: () => void;
+    onStopAndSend: () => void;
     onStop: () => void;
     /** Back to the prompt after a menu closes. */
     focusInput: () => void;
@@ -172,11 +176,28 @@ export function DesktopComposerBar(props: BarProps) {
     const hasModel = !!selectedModel;
     const hasVariants = variants.length > 0;
 
+    // While ECA works: steer now, queue for later, or stop and send.
+    const pickSend = async (el: HTMLElement) => {
+        const id = await shellMenu(el, [
+            { id: 'steer', icon: 'steer', label: 'Steer now', desc: 'ECA reads it at its next step, without stopping', kbd: props.enterQueues ? 'Mod+Enter' : 'Enter' },
+            { id: 'queue', icon: 'plus', label: 'Queue', desc: 'Sent as the next prompt when ECA finishes', kbd: props.enterQueues ? 'Enter' : 'Mod+Enter' },
+            { sep: true },
+            { id: 'stop', icon: 'stopSend', label: 'Stop and send', desc: 'Stops this turn, then sends it as a new prompt' },
+        ], { side: 'top', align: 'end', width: 330 });
+        if (id === 'steer') props.onSteer();
+        else if (id === 'queue') props.onQueue();
+        else if (id === 'stop') props.onStopAndSend();
+        else props.focusInput();
+    };
+
     let hint: string[];
     if (props.approvalKeys) hint = [`${k('Enter')} approve`, 'Esc reject'];
     else if (!enabled) hint = [`${k('Enter')} sends when ready`, `${k('Shift+Enter')} new line`];
-    else if (loading) hint = [`${k('Enter')} steer`, `${k('Ctrl+Enter')} queue`, 'Esc stop'];
-    else hint = [`${k('Enter')} send`, `${k('Shift+Enter')} new line`];
+    else if (loading) {
+        hint = props.enterQueues
+            ? [`${k('Enter')} queue`, `${k('Mod+Enter')} steer`, 'Esc stop']
+            : [`${k('Enter')} steer`, `${k('Mod+Enter')} queue`, 'Esc stop'];
+    } else hint = [`${k('Enter')} send`, `${k('Shift+Enter')} new line`];
 
     return (
         <div className="d-cmp-bar">
@@ -273,13 +294,47 @@ export function DesktopComposerBar(props: BarProps) {
 
             {props.dictation && <DictationButton dictation={props.dictation} variant="desktop" />}
 
-            {props.showStop ? (
+            {/* While ECA works, Stop stays; the send button does what
+                Enter does (steer or queue) and its ▾ lists the others. */}
+            {loading && (
                 <>
                     <button type="button" className="d-cmp-stop" aria-label="Stop" data-tooltip-id="cmp-stop" onClick={props.onStop}>
                         <DesktopIcon name="stop" size={14} />
                     </button>
                     <ToolTip id="cmp-stop" place="top" closeEvents={TIP_CLOSE} content="Stop (Esc)" />
                 </>
+            )}
+            {loading && enabled ? (
+                <div className={`d-cmp-split${props.canSend ? '' : ' disabled'}`}>
+                    <button
+                        type="button"
+                        className="go"
+                        disabled={!props.canSend}
+                        data-tooltip-id="cmp-send"
+                        onClick={props.enterQueues ? props.onQueue : props.onSteer}
+                    >
+                        <DesktopIcon name={props.enterQueues ? 'plus' : 'steer'} size={13} />
+                        {props.enterQueues ? 'Queue' : 'Steer'}
+                    </button>
+                    <button
+                        type="button"
+                        className="more"
+                        aria-label="More ways to send"
+                        aria-haspopup="menu"
+                        disabled={!props.canSend}
+                        onClick={(e) => pickSend(e.currentTarget.parentElement ?? e.currentTarget)}
+                    >
+                        <DesktopIcon name="chevDown" size={12} />
+                    </button>
+                    <ToolTip
+                        id="cmp-send"
+                        place="top"
+                        closeEvents={TIP_CLOSE}
+                        content={props.enterQueues
+                            ? `Queue: sent when ECA finishes (${k('Enter')})`
+                            : `Steer: ECA reads it at its next step (${k('Enter')})`}
+                    />
+                </div>
             ) : (
                 <>
                     <button
@@ -295,22 +350,6 @@ export function DesktopComposerBar(props: BarProps) {
                     <ToolTip id="cmp-send" place="top" closeEvents={TIP_CLOSE} content={enabled ? `Send (${k('Enter')})` : 'Send once the server is ready'} />
                 </>
             )}
-        </div>
-    );
-}
-
-/** "2 messages queued — …" with a cancel link, inside the composer. */
-export function DesktopQueueLine({ count, waitingForServer, onCancel }: { count: number; waitingForServer: boolean; onCancel: () => void }) {
-    const ws = useSelector(selectCurrentWorkspace);
-    const what = count === 1 ? (waitingForServer ? '1 message' : '1 follow-up') : `${count} ${waitingForServer ? 'messages' : 'follow-ups'}`;
-    const when = waitingForServer
-        ? `sends when ${ws ? ws.name : 'the server'} is ready`
-        : 'sent when ECA finishes';
-    return (
-        <div className="d-cmp-queue">
-            <DesktopIcon name="clock" size={13} />
-            <span>{what} queued — {when} ·</span>
-            <a onClick={onCancel}>cancel</a>
         </div>
     );
 }
