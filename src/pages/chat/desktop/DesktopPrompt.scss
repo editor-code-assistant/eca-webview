@@ -1,0 +1,118 @@
+// A prompt of a desktop chat: its action bar (hover / focus) and the
+// in-place editor. Tokens and .d-btn come from src/desktop/desktop.scss.
+
+.d-prompt {
+    .d-prompt-actions {
+        display: flex;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 2px;
+        padding-top: 4px;
+        opacity: 0;
+        transition: opacity 0.12s;
+    }
+
+    &:hover .d-prompt-actions,
+    &:focus-within .d-prompt-actions {
+        opacity: 1;
+    }
+}
+
+.d-pa-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    background: none;
+    color: var(--d-fg-muted);
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+
+    .codicon {
+        font-size: 13px;
+    }
+
+    .d-pa-chev {
+        font-size: 11px;
+        margin-left: -2px;
+    }
+
+    &.icon {
+        padding: 0 6px;
+    }
+
+    &:hover,
+    &:focus-visible,
+    &[aria-expanded='true'] {
+        background: var(--d-bg-hover);
+        border-color: var(--d-border);
+        color: var(--d-fg);
+        outline: none;
+    }
+}
+
+.d-prompt-editor {
+    align-self: flex-end;
+    width: min(100%, 52rem);
+    margin-left: auto;
+    padding: 10px 12px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--d-accent-line);
+    box-shadow: 0 0 0 3px var(--d-accent-soft);
+    background: var(--d-bg-panel-2);
+    box-sizing: border-box;
+
+    textarea {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        resize: vertical;
+        border: 0;
+        outline: 0;
+        background: none;
+        color: var(--d-fg);
+        font: inherit;
+        line-height: 1.5;
+    }
+
+    .d-pe-bar {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-top: 6px;
+        font-size: 12.5px;
+        color: var(--d-fg-muted);
+
+        label {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+        }
+
+        kbd {
+            font: inherit;
+            font-size: 11px;
+            opacity: 0.7;
+        }
+    }
+
+    .d-pe-sp {
+        flex: 1;
+    }
+
+    .d-pe-hint,
+    .d-pe-note {
+        color: var(--d-fg-subtle);
+    }
+
+    .d-pe-note {
+        margin-top: 6px;
+        font-size: 12px;
+    }
+}

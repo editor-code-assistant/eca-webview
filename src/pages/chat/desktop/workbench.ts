@@ -2,7 +2,7 @@
 // No React, no DOM — the layout rule and what the panel lists.
 
 import { parseDiff } from 'react-diff-view';
-import type { FileChangeDetails, SubagentDetails } from '../../../protocol';
+import type { FileChangeDetails, ShellCommandDetails, SubagentDetails } from '../../../protocol';
 import type { ChatMessage } from '../../../redux/slices/chat';
 
 export type DiffViewMode = 'auto' | 'unified' | 'split';
@@ -185,6 +185,42 @@ export function collectFileChanges(messages: ChatMessage[]): FileChangeGroup[] {
         group.status = first && isNewFileDiff(first.diff) ? 'A' : 'M';
     }
     return [...groups.values()];
+}
+
+/** What comes after a prompt (it included), to say what a rollback or an edit undoes. */
+export interface ChangesSincePrompt {
+    /** The files ECA's tools changed since (workspace-relative), with their applied lines. */
+    files: Array<{ path: string; added: number; removed: number }>;
+    /** Shell commands run since (a rollback can't undo what they did). */
+    commands: string[];
+    /** Turns from this prompt on (this one included). */
+    turns: number;
+}
+
+/** Messages of the turn a prompt starts: from it to the next prompt. */
+export function turnMessages(messages: ChatMessage[], contentId: string): ChatMessage[] {
+    const start = messages.findIndex((m) => m.type === 'text' && m.role === 'user' && m.contentId === contentId);
+    if (start < 0) return [];
+    const next = messages.findIndex((m, i) => i > start && m.type === 'text' && m.role === 'user');
+    return messages.slice(start, next < 0 ? undefined : next);
+}
+
+export function changesSincePrompt(messages: ChatMessage[], contentId: string, workspacePath?: string): ChangesSincePrompt | null {
+    const start = messages.findIndex((m) => m.type === 'text' && m.role === 'user' && m.contentId === contentId);
+    if (start < 0) return null;
+    const after = messages.slice(start);
+    const files = collectFileChanges(after)
+        .filter((g) => g.edits.some((e) => !e.pending))
+        .map((g) => ({ path: relativeToWorkspace(g.path, workspacePath), added: g.added, removed: g.removed }));
+    const commands = new Set<string>();
+    for (const m of after) {
+        if (m.type !== 'toolCall' || m.status === 'rejected' || m.details?.type !== 'shellCommand') continue;
+        const cmds = (m.details as ShellCommandDetails).commands ?? [];
+        const line = cmds.map((c) => [c.command, ...(c.args ?? [])].join(' ')).join(' && ');
+        if (line) commands.add(line);
+    }
+    const turns = after.filter((m) => m.type === 'text' && m.role === 'user').length;
+    return { files, commands: [...commands], turns };
 }
 
 /** The most recently edited file (the Changes tab's default). */

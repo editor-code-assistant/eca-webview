@@ -46,6 +46,8 @@
 
 // Same height as the chat's top bar, so the two read as one strip.
 .d-sp-head {
+    // The tabs tighten as the panel narrows (see the @container rules below).
+    container: d-sp-head / inline-size;
     height: 48px;
     flex-shrink: 0;
     display: flex;
@@ -55,9 +57,22 @@
     box-sizing: border-box;
 }
 
-.d-sp-tabs { display: flex; align-items: stretch; gap: 2px; min-width: 0; overflow: hidden; }
+// Scrolls only when even the tightest tabs don't fit (the active tab is
+// kept in view); no scrollbar, a clipped tab shows there's more.
+.d-sp-tabs {
+    display: flex;
+    align-items: stretch;
+    gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar { display: none; }
+}
 
 .d-sp-tab {
+    flex-shrink: 0;
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -89,6 +104,26 @@
             color: var(--d-approval);
         }
     }
+}
+
+// A narrow panel (the default 380px one among them) first tightens the
+// tabs and drops the context % (the top bar shows it too), then keeps
+// only the active tab's count, then no count; a waiting approval always
+// shows. Widths are the head's content box: the panel's width minus 15px.
+@container d-sp-head (max-width: 449px) {
+    .d-sp-tabs { gap: 0; }
+    .d-sp-tab { gap: 5px; padding: 0 7px; }
+    .d-sp-tab .badge { padding: 1px 5px; }
+    .d-sp-tab .badge.minor { display: none; }
+    // Something waits for an approval: the other tabs' counts give way.
+    .d-sp-tabs:has(.badge.attention) .d-sp-tab:not(.on) .badge:not(.attention) { display: none; }
+}
+@container d-sp-head (max-width: 359px) {
+    .d-sp-tab { padding: 0 6px; }
+    .d-sp-tab:not(.on) .badge:not(.attention) { display: none; }
+}
+@container d-sp-head (max-width: 339px) {
+    .d-sp-tab .badge:not(.attention) { display: none; }
 }
 
 .d-sp-tools { margin-left: auto; display: flex; align-items: center; gap: 2px; padding-left: 4px; }

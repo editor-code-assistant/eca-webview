@@ -53,15 +53,32 @@
 
 .d-cmp-sep { width: 1px; height: 14px; background: var(--d-border-strong); margin: 0 3px; flex-shrink: 0; }
 .d-cmp-spacer { flex: 1; min-width: 6px; }
+// "Ask aside": just its icon when the composer is narrow.
+@container d-cmp (max-width: 620px) {
+    .d-cmp-aside .lbl { display: none; }
+}
 
+// One line of whole parts ("Enter send", "Shift+Enter new line"): a part
+// that doesn't fit wraps to the hidden second line, and so do the ones
+// after it. The empty <i> leads the first line, so even the first part
+// wraps away rather than being cut.
 .d-cmp-hint {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-content: flex-start;
+    column-gap: 5px;
+    height: 16px;
+    line-height: 16px;
+    overflow: hidden;
     font-size: 11px;
     color: var(--d-fg-subtle);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
     min-width: 0;
     margin-right: 6px;
+
+    > i { width: 0; height: 16px; }
+    > span { white-space: nowrap; }
+    b { font-weight: inherit; margin-right: 5px; }
 }
 
 .d-cmp-send,

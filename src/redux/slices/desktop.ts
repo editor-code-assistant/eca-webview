@@ -1,7 +1,7 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import type { DesktopChat, DesktopState, DesktopWorkspace } from "../../desktop/link";
 
-export type SidePanelTab = 'changes' | 'tasks' | 'context';
+export type SidePanelTab = 'changes' | 'tasks' | 'context' | 'aside';
 
 /**
  * Session state of the chat's side panel (desktop host). Whether it is
@@ -14,6 +14,8 @@ interface SidePanelUi {
     wide: boolean;
     /** File picked in the Changes tab; null = the most recently edited. */
     selectedPath: string | null;
+    /** Changes of one turn only (its prompt's contentId, from Review); null = the whole chat. */
+    changesTurn: string | null;
 }
 
 /**
@@ -24,11 +26,14 @@ interface SidePanelUi {
 interface DesktopSliceState {
     shell: DesktopState | null;
     panel: SidePanelUi;
+    /** Each chat's side questions ("Ask aside"): chat id → the aside chat's id. */
+    asides: Record<string, string>;
 }
 
 const initialState: DesktopSliceState = {
     shell: null,
-    panel: { tab: 'changes', wide: false, selectedPath: null },
+    panel: { tab: 'changes', wide: false, selectedPath: null, changesTurn: null },
+    asides: {},
 };
 
 export const desktopSlice = createSlice({
@@ -47,10 +52,22 @@ export const desktopSlice = createSlice({
         selectSidePanelFile: (state, action: PayloadAction<string | null>) => {
             state.panel.selectedPath = action.payload;
         },
+        setChangesTurn: (state, action: PayloadAction<string | null>) => {
+            state.panel.changesTurn = action.payload;
+            state.panel.selectedPath = null;
+        },
+        /** `null`: the chat's next side question starts a new aside chat. */
+        setAsideChat: (state, action: PayloadAction<{ chatId: string; asideChatId: string | null }>) => {
+            const { chatId, asideChatId } = action.payload;
+            if (asideChatId) state.asides[chatId] = asideChatId;
+            else delete state.asides[chatId];
+        },
     },
 });
 
-export const { setDesktopState, setSidePanelTab, setSidePanelWide, selectSidePanelFile } = desktopSlice.actions;
+export const {
+    setDesktopState, setSidePanelTab, setSidePanelWide, selectSidePanelFile, setChangesTurn, setAsideChat,
+} = desktopSlice.actions;
 
 type WithDesktop = { desktop: DesktopSliceState };
 

@@ -775,6 +775,25 @@ export const chatSlice = createSlice({
                 };
             }
         },
+        /**
+         * Make room for a chat that runs in the background (a side
+         * question): unlike content for an unknown chat, it doesn't select it.
+         */
+        ensureChat: (state, action: { payload: { chatId: string; title?: string } }) => {
+            const { chatId, title } = action.payload;
+            if (state.chats[chatId]) return;
+            state.chats[chatId] = {
+                id: chatId,
+                title,
+                lastRequestId: 0,
+                messages: [],
+                localId: state.chatLocalId++,
+                addedContexts: [],
+                pendingPrompts: [],
+                isEmpty: true,
+                opened: true,
+            } as Chat;
+        },
         clearChat: (state, action) => {
             const chatId = action.payload.chatId;
             if (!state.chats[chatId]) return;
@@ -1216,6 +1235,7 @@ export const {
     batchContentReceived,
     resetChat,
     clearChat,
+    ensureChat,
     cleared,
     resetChats,
     newChat,

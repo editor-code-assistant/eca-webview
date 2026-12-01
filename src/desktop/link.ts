@@ -7,6 +7,7 @@
 //   shell → webview
 //     eca-desktop:state        DesktopState (workspaces, chats, selection)
 //     eca-desktop:menu-result  { requestId, id | null } answering a `menu` action
+//     eca-desktop:confirm-result { requestId, result: ok | cancel | alt } answering a `confirm` action
 //     eca-desktop:rename-top   { chatId } start renaming in the top bar
 //   webview → shell
 //     eca-desktop:request-state  ask for the state (on mount)
@@ -192,6 +193,43 @@ export function shellMenu(trigger: Element, items: ShellMenuItem[], opts: ShellM
             resolve(id);
         });
         desktopAction('menu', { requestId, anchor: rectOf(trigger), items, ...opts });
+    });
+}
+
+export interface ShellConfirmOptions {
+    title: string;
+    text: string;
+    /** Files the action touches (workspace-relative paths, with their line counts). */
+    files?: Array<{ path: string; added: number; removed: number }>;
+    /** A warning shown above the buttons. */
+    caveat?: string;
+    /** A third way out, shown as "<altLead> <altLabel>" (answers `alt`). */
+    altLead?: string;
+    altLabel?: string;
+    confirmLabel: string;
+    danger?: boolean;
+}
+
+let confirmSeq = 0;
+const pendingConfirms = new Map<number, (result: 'ok' | 'cancel' | 'alt') => void>();
+let listeningForConfirms = false;
+
+/** Ask the shell for a confirmation dialog; resolves with the user's answer. */
+export function shellConfirm(opts: ShellConfirmOptions): Promise<'ok' | 'cancel' | 'alt'> {
+    if (!listeningForConfirms) {
+        listeningForConfirms = true;
+        window.addEventListener('eca-desktop:confirm-result', (ev) => {
+            const { requestId, result } = (ev as CustomEvent<{ requestId: number; result: 'ok' | 'cancel' | 'alt' }>).detail ?? {};
+            const resolve = pendingConfirms.get(requestId);
+            if (!resolve) return;
+            pendingConfirms.delete(requestId);
+            resolve(result === 'ok' || result === 'alt' ? result : 'cancel');
+        });
+    }
+    const requestId = ++confirmSeq;
+    return new Promise((resolve) => {
+        pendingConfirms.set(requestId, resolve);
+        desktopAction('confirm', { requestId, ...opts });
     });
 }
 

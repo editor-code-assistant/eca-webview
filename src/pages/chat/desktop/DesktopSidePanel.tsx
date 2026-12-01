@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../App';
@@ -10,10 +10,12 @@ import {
     selectDesktop,
     selectSidePanelFile,
     selectSidePanelUi,
+    setChangesTurn,
     setSidePanelTab,
     setSidePanelWide,
     SidePanelTab,
 } from '../../../redux/slices/desktop';
+import { asideApprovals, DesktopAside } from './DesktopAside';
 import { State, useEcaDispatch } from '../../../redux/store';
 import { sendPromptToCurrentChat, toolCallApprove, toolCallReject } from '../../../redux/thunks/chat';
 import { editorOpenFile } from '../../../redux/thunks/editor';
@@ -28,6 +30,7 @@ import {
     relativeToWorkspace,
     SidePanelKind,
     splitPath,
+    turnMessages,
 } from './workbench';
 import { showToolCallInChat } from './workbenchContext';
 import './DesktopSidePanel.scss';
@@ -81,12 +84,24 @@ function EditSection({ chatId, edit, label }: { chatId: string; edit: FileEdit; 
     );
 }
 
-function ChangesTab({ chatId, groups }: { chatId: string; groups: FileChangeGroup[] }) {
+function ChangesTab({ chatId, groups, turn }: { chatId: string; groups: FileChangeGroup[]; turn: number | null }) {
     const dispatch = useEcaDispatch();
     const ui = useSelector(selectSidePanelUi);
     const workspace = useSelector(selectCurrentWorkspace);
+    // Shown when Review picked a turn: back to the whole chat from here.
+    const scope = turn !== null && (
+        <div className="d-sp-scope" role="group" aria-label="Which changes">
+            <button type="button" onClick={() => dispatch(setChangesTurn(null))}>Whole chat</button>
+            <button type="button" className="on" aria-pressed="true">Turn {turn}</button>
+        </div>
+    );
     if (groups.length === 0) {
-        return <Empty icon="fileDiff" title="No file changes yet" text="Files this chat edits show up here, with their diffs." />;
+        return (
+            <>
+                {scope}
+                <Empty icon="fileDiff" title="No file changes yet" text="Files this chat edits show up here, with their diffs." />
+            </>
+        );
     }
     const selectedPath = ui.selectedPath && groups.some((g) => g.path === ui.selectedPath)
         ? ui.selectedPath
@@ -101,9 +116,10 @@ function ChangesTab({ chatId, groups }: { chatId: string; groups: FileChangeGrou
     let n = applied;
     return (
         <>
+            {scope}
             <div className="d-sp-summary">
                 <DesktopIcon name="fileDiff" size={14} />
-                <span><b>{groups.length} {groups.length === 1 ? 'file' : 'files'}</b> changed in this chat</span>
+                <span><b>{groups.length} {groups.length === 1 ? 'file' : 'files'}</b> changed in {turn !== null ? `turn ${turn}` : 'this chat'}</span>
                 <span className="add">+{added}</span>
                 <span className="del">−{removed}</span>
             </div>
@@ -353,15 +369,44 @@ export function DesktopSidePanel({ chatId, kind, width, onClose, onResizeStart, 
     const taskState = useSelector((state: State) => state.chat.chats[chatId]?.taskState);
     const usage = useSelector((state: State) => state.chat.chats[chatId]?.usage);
     const groups = useMemo(() => collectFileChanges(messages ?? []), [messages]);
+    // Review on a turn: that turn's changes only (falls back to the whole
+    // chat when the turn isn't in this chat, e.g. after switching chats).
+    const turn = useMemo(() => {
+        if (!ui.changesTurn || !messages) return null;
+        const msgs = turnMessages(messages, ui.changesTurn);
+        if (!msgs.length) return null;
+        const prompts = messages.filter((m) => m.type === 'text' && m.role === 'user');
+        const n = prompts.findIndex((m) => m.type === 'text' && m.contentId === ui.changesTurn) + 1;
+        return { n, groups: collectFileChanges(msgs) };
+    }, [messages, ui.changesTurn]);
 
     const pending = groups.some((g) => g.pending);
+    // Tool calls of the side question waiting for an approval (given in its tab).
+    const asideWaiting = useSelector((state: State) => asideApprovals(state, chatId));
     const limit = usage?.limit?.context;
     const pct = usage && limit ? Math.min(100, Math.round((usage.sessionTokens / limit) * 100)) : null;
-    const tabs: Array<{ id: SidePanelTab; label: string; badge: string | null; attention?: boolean }> = [
+    // `minor`: the first badge a narrow panel drops (the top bar's usage
+    // chip shows the context % too).
+    const tabs: Array<{ id: SidePanelTab; label: string; badge: string | null; attention?: boolean; minor?: boolean }> = [
         { id: 'changes', label: 'Changes', badge: groups.length ? String(groups.length) : null, attention: pending },
         { id: 'tasks', label: 'Tasks', badge: taskState?.summary ? `${taskState.summary.done}/${taskState.summary.total}` : null },
-        { id: 'context', label: 'Context', badge: pct !== null ? `${pct}%` : null },
+        { id: 'context', label: 'Context', badge: pct !== null ? `${pct}%` : null, minor: true },
+        { id: 'aside', label: 'Aside', badge: asideWaiting ? String(asideWaiting) : null, attention: asideWaiting > 0 },
     ];
+
+    // When the tabs overflow (a very narrow panel), keep the active one in
+    // view, also as badges come and go.
+    const tabsRef = useRef<HTMLDivElement>(null);
+    const badges = tabs.map((t) => t.badge ?? '').join('|');
+    useEffect(() => {
+        const strip = tabsRef.current;
+        const on = strip?.querySelector<HTMLElement>('.d-sp-tab.on');
+        if (!strip || !on) return;
+        const s = strip.getBoundingClientRect();
+        const t = on.getBoundingClientRect();
+        if (t.left < s.left) strip.scrollLeft -= s.left - t.left;
+        else if (t.right > s.right) strip.scrollLeft += t.right - s.right;
+    }, [ui.tab, width, badges]);
 
     return (
         <aside className={`d-side-panel ${kind}`} style={{ width }} aria-label="Chat side panel">
@@ -376,7 +421,7 @@ export function DesktopSidePanel({ chatId, kind, width, onClose, onResizeStart, 
                 />
             )}
             <div className="d-sp-head">
-                <div className="d-sp-tabs" role="tablist">
+                <div className="d-sp-tabs" role="tablist" ref={tabsRef}>
                     {tabs.map((t) => (
                         <button
                             key={t.id}
@@ -387,7 +432,7 @@ export function DesktopSidePanel({ chatId, kind, width, onClose, onResizeStart, 
                             onClick={() => dispatch(setSidePanelTab(t.id))}
                         >
                             {t.label}
-                            {t.badge && <span className={`badge${t.attention ? ' attention' : ''}`}>{t.badge}</span>}
+                            {t.badge && <span className={`badge${t.attention ? ' attention' : ''}${t.minor ? ' minor' : ''}`}>{t.badge}</span>}
                         </button>
                     ))}
                 </div>
@@ -415,9 +460,10 @@ export function DesktopSidePanel({ chatId, kind, width, onClose, onResizeStart, 
                 </span>
             </div>
             <div className="d-sp-body" role="tabpanel">
-                {ui.tab === 'changes' && <ChangesTab chatId={chatId} groups={groups} />}
+                {ui.tab === 'changes' && <ChangesTab chatId={chatId} groups={turn ? turn.groups : groups} turn={turn?.n ?? null} />}
                 {ui.tab === 'tasks' && <TasksTab chatId={chatId} />}
                 {ui.tab === 'context' && <ContextTab chatId={chatId} />}
+                {ui.tab === 'aside' && <DesktopAside chatId={chatId} />}
             </div>
         </aside>
     );

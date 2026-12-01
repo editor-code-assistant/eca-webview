@@ -8,6 +8,9 @@ import { selectCurrentWorkspace, selectDesktop } from '../../../redux/slices/des
 import { ToolTip } from '../../components/ToolTip';
 import { DictationButton } from '../../../dictation/DictationButton';
 import { Dictation } from '../../../dictation/useDictation';
+import type { State } from '../../../redux/store';
+import { asideApprovals, FOCUS_ASIDE_EVENT } from './DesktopAside';
+import { useWorkbench } from './workbenchContext';
 import './DesktopComposer.scss';
 
 // Labelled pickers, approval mode, key hint and send button of the
@@ -78,6 +81,13 @@ export function DesktopComposerBar(props: BarProps) {
     const { chatId, enabled, loading, agents, models, variants, selectedAgent, selectedModel, selectedVariant } = props;
     const navigate = useNavigate();
     const platform = useSelector(selectDesktop)?.platform;
+    const workbench = useWorkbench();
+    // "Ask aside": the side panel's Aside tab, its question box focused.
+    const askAside = () => {
+        workbench.openTab('aside');
+        window.setTimeout(() => window.dispatchEvent(new Event(FOCUS_ASIDE_EVENT)), 50);
+    };
+    const asideWaiting = useSelector((state: State) => asideApprovals(state, chatId)) > 0;
     const [trust, setChatTrust] = useChatTrust(chatId);
     const k = (combo: string) => keyLabel(combo, platform);
 
@@ -162,11 +172,11 @@ export function DesktopComposerBar(props: BarProps) {
     const hasModel = !!selectedModel;
     const hasVariants = variants.length > 0;
 
-    let hint: string;
-    if (props.approvalKeys) hint = `${k('Enter')} approve · Esc reject`;
-    else if (!enabled) hint = `${k('Enter')} sends when ready · ${k('Shift+Enter')} new line`;
-    else if (loading) hint = `${k('Enter')} steer · ${k('Ctrl+Enter')} queue · Esc stop`;
-    else hint = `${k('Enter')} send · ${k('Shift+Enter')} new line`;
+    let hint: string[];
+    if (props.approvalKeys) hint = [`${k('Enter')} approve`, 'Esc reject'];
+    else if (!enabled) hint = [`${k('Enter')} sends when ready`, `${k('Shift+Enter')} new line`];
+    else if (loading) hint = [`${k('Enter')} steer`, `${k('Ctrl+Enter')} queue`, 'Esc stop'];
+    else hint = [`${k('Enter')} send`, `${k('Shift+Enter')} new line`];
 
     return (
         <div className="d-cmp-bar">
@@ -238,7 +248,28 @@ export function DesktopComposerBar(props: BarProps) {
             />
 
             <span className="d-cmp-spacer" />
-            <span className="d-cmp-hint">{hint}</span>
+            {/* Whole parts only: a part that doesn't fit wraps out of sight. */}
+            <span className="d-cmp-hint">
+                <i />
+                {hint.map((part, i) => <span key={part}>{i > 0 && <b>·</b>}{part}</span>)}
+            </span>
+
+            {workbench.available && (
+                <>
+                    <button type="button" className={`d-pill d-cmp-aside${asideWaiting ? ' attention' : ''}`} data-tooltip-id="cmp-aside" onClick={askAside}>
+                        <DesktopIcon name={asideWaiting ? 'shieldAlert' : 'message'} size={14} />
+                        <span className="lbl">Ask aside</span>
+                    </button>
+                    <ToolTip
+                        id="cmp-aside"
+                        place="top"
+                        closeEvents={TIP_CLOSE}
+                        content={asideWaiting
+                            ? 'Your side question waits for your approval'
+                            : 'A side question: answered in the side panel, out of this chat'}
+                    />
+                </>
+            )}
 
             {props.dictation && <DictationButton dictation={props.dictation} variant="desktop" />}
 

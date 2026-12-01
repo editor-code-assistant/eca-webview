@@ -28,7 +28,7 @@ interface Props {
  *
  * Fenced code blocks are left untouched.
  */
-function preprocessUserMessage(text: string): string {
+export function preprocessUserMessage(text: string): string {
     // Split around fenced code blocks (``` ... ```), process only prose parts
     const parts = text.split(/(^```[\s\S]*?^```)/m);
 

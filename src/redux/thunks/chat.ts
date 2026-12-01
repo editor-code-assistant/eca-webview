@@ -1,9 +1,11 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { isDesktop } from "../../desktop/link";
+import { desktopAction, isDesktop } from "../../desktop/link";
+import { newChatId } from "../../util";
+import { setAsideChat } from "../slices/desktop";
 import { webviewSend, webviewSendAndGet } from "../../hooks";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
 import { ChatContext, ChatSummary } from "../../protocol";
-import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, endReplay, incRequestId, removeContexts, removeFlagMessage, rollbackResume, setPrefillPrompt, setResumableChats } from "../slices/chat";
+import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, endReplay, ensureChat, incRequestId, removeContexts, removeFlagMessage, rollbackResume, setPrefillPrompt, setResumableChats } from "../slices/chat";
 import type { State, ThunkApiType } from "../store";
 
 function refineContext(context: ChatPreContext, cursorFocus?: CursorFocus): ChatContext | null {
@@ -336,6 +338,93 @@ export const sendPromptToCurrentChat = createAsyncThunk<void, { prompt: string }
     }
 );
 
+export type RollbackInclude = 'messages' | 'tools';
+
+function errorText(result: unknown, fallback: string): string | null {
+    const error = (result as { error?: { message?: string; code?: string } } | null)?.error;
+    return error ? (error.message || error.code || fallback) : null;
+}
+
+/**
+ * Roll back to before a prompt (desktop's Rollback ▾): `include` picks the
+ * conversation (`messages`), the files ECA's tools changed (`tools`), or
+ * both. Waits for the server's answer and tells what happened. A rolled-
+ * back conversation puts the prompt back in the composer.
+ */
+export const rollbackTo = createAsyncThunk<boolean, { chatId: string, contentId: string, include: RollbackInclude[], files?: number }, ThunkApiType>(
+    "chat/rollbackTo",
+    async ({ chatId, contentId, include, files }, { dispatch, getState }) => {
+        const messages = getState().chat.chats[chatId]?.messages ?? [];
+        const prompt = messages.find((msg) => msg.type === 'text' && msg.contentId === contentId);
+        const conversation = include.includes('messages');
+        if (conversation) dispatch(beginReplay({ chatId }));
+        let error: string | null = null;
+        try {
+            const result = await webviewSendAndGet('chat/rollback', { chatId, contentId, include }, 15000);
+            error = errorText(result, 'The rollback failed.');
+        } catch {
+            error = 'ECA didn’t answer the rollback.';
+        }
+        if (conversation) setTimeout(() => dispatch(endReplay({ chatId })), REPLAY_WINDOW_MS);
+        if (error) {
+            desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Rollback failed', text: error, timeout: 7000 });
+            return false;
+        }
+        if (conversation && prompt?.type === 'text') dispatch(setPrefillPrompt({ chatId, text: prompt.value }));
+        const restored = include.includes('tools') && files ? `${files} file${files === 1 ? '' : 's'} restored. ` : '';
+        desktopAction('toast', {
+            kind: 'ok', icon: 'undo', title: conversation ? 'Rolled back' : 'Files restored',
+            text: conversation ? `${restored}Your prompt is back in the composer.` : restored.trim() || 'Files restored.',
+            timeout: 5000,
+        });
+        return true;
+    }
+);
+
+/** Fork a chat at a prompt (inclusive): the copy opens in the background, the user stays. */
+export const forkFromPrompt = createAsyncThunk<void, { chatId: string, contentId: string }, ThunkApiType>(
+    "chat/forkFromPrompt",
+    async ({ chatId, contentId }) => {
+        let result: { chatId?: string } | null = null;
+        try {
+            result = await webviewSendAndGet('chat/fork', { chatId, contentId }, 15000);
+        } catch {
+            result = null;
+        }
+        if (result?.chatId) {
+            desktopAction('toast', { kind: 'ok', icon: 'branch', title: 'Forked', text: 'A copy of this chat up to that prompt is in the sidebar.', timeout: 5000 });
+        } else {
+            const error = errorText(result, '') || 'That prompt wasn’t found.';
+            desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Fork failed', text: error, timeout: 7000 });
+        }
+    }
+);
+
+/**
+ * "Ask aside": a side question about `chatId`, answered in its side panel
+ * by a chat of its own that starts as a fork of it (`chat/inlinePrompt`
+ * with `sourceChatId`), so this chat's history doesn't get it. One aside
+ * chat per chat: follow-ups go to the same one.
+ */
+export const askAside = createAsyncThunk<void, { chatId: string, message: string }, ThunkApiType>(
+    "chat/askAside",
+    async ({ chatId, message }, { dispatch, getState }) => {
+        let asideChatId = getState().desktop.asides[chatId];
+        if (!asideChatId) {
+            asideChatId = newChatId();
+            dispatch(setAsideChat({ chatId, asideChatId }));
+        }
+        dispatch(ensureChat({ chatId: asideChatId }));
+        try {
+            const result = await webviewSendAndGet('chat/inlinePrompt', { chatId: asideChatId, sourceChatId: chatId, message }, 30000);
+            const error = errorText(result, 'The side question failed.');
+            if (error) desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Side question failed', text: error, timeout: 7000 });
+        } catch {
+            // No answer in time: the reply still streams in when it comes.
+        }
+    }
+);
+
 /**
  * Retry a turn that failed (rate limit, network, provider error…): take
  * the failed prompt and everything after it out of the conversation —
@@ -344,14 +433,14 @@ export const sendPromptToCurrentChat = createAsyncThunk<void, { prompt: string }
  * get the prompt twice (the server keeps a failed prompt for the next one).
  * When the host can't roll back (no answer), the prompt is just sent again.
  */
-export const retryPrompt = createAsyncThunk<void, { chatId: string, contentId: string, prompt: string }, ThunkApiType>(
+export const retryPrompt = createAsyncThunk<void, { chatId: string, contentId: string, prompt: string, include?: RollbackInclude[] }, ThunkApiType>(
     "chat/retryPrompt",
-    async ({ chatId, contentId, prompt }, { dispatch, getState }) => {
+    async ({ chatId, contentId, prompt, include }, { dispatch, getState }) => {
         const { model, agent, variant } = promptSelection(getState(), chatId);
         if (!model || !agent) return;
         dispatch(beginReplay({ chatId }));
         try {
-            const result = await webviewSendAndGet('chat/rollback', { chatId, contentId, include: ['messages'] }, 10000);
+            const result = await webviewSendAndGet('chat/rollback', { chatId, contentId, include: include ?? ['messages'] }, 10000);
             if (result?.error) console.warn('[ECA] Retry: the rollback failed, sending again anyway:', result.error);
         } catch (err) {
             console.warn('[ECA] Retry: no rollback answer, sending again:', err);

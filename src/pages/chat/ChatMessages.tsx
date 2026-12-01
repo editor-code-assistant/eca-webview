@@ -7,6 +7,11 @@ import { State, useEcaDispatch } from '../../redux/store';
 import { addFlag, forkFromFlag, removeFlag, retryPrompt, rollbackChat, sendPromptToCurrentChat } from '../../redux/thunks/chat';
 import { editorReadInput } from '../../redux/thunks/editor';
 import { isDesktop } from '../../desktop/link';
+import { setChangesTurn } from '../../redux/slices/desktop';
+import { DesktopPrompt } from './desktop/DesktopPrompt';
+import { DesktopTurnSummary } from './desktop/DesktopTurnSummary';
+import { collectFileChanges } from './desktop/workbench';
+import { useWorkbench } from './desktop/workbenchContext';
 import { MessageErrorFallback, captureComponentStack } from '../components/ErrorFallback';
 import { ChatErrorCard } from './ChatErrorCard';
 import { ChatHook } from './ChatHook';
@@ -97,6 +102,36 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
         dispatch(sendPromptToCurrentChat({ prompt: '/compact' }));
     }, [dispatch]);
 
+    // Desktop: each turn that edited files ends with "Edited N files ·
+    // Review", under its usage line (turnUsage index → the turn's files).
+    const desktop = isDesktop();
+    const workbench = useWorkbench();
+    const turnSummaries = useMemo(() => {
+        const out = new Map<number, { contentId: string; files: number; added: number; removed: number }>();
+        if (!desktop) return out;
+        let start = -1;
+        messages.forEach((m, i) => {
+            if (m.type === 'text' && m.role === 'user') start = i;
+            if (m.type !== 'turnUsage' || start < 0) return;
+            const prompt = messages[start];
+            const contentId = prompt.type === 'text' ? prompt.contentId : undefined;
+            const groups = collectFileChanges(messages.slice(start, i)).filter((g) => g.edits.some((e) => !e.pending));
+            if (contentId && groups.length) {
+                out.set(i, {
+                    contentId,
+                    files: groups.length,
+                    added: groups.reduce((n, g) => n + g.added, 0),
+                    removed: groups.reduce((n, g) => n + g.removed, 0),
+                });
+            }
+        });
+        return out;
+    }, [messages, desktop]);
+    const onReviewTurn = useCallback((contentId: string) => {
+        dispatch(setChangesTurn(contentId));
+        workbench.openTab('changes');
+    }, [dispatch, workbench]);
+
     return (
         <div className="messages-wrapper">
             {/*
@@ -132,6 +167,16 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                             // message — if one is already there, don't offer
                             // adding another (prevents stacking duplicate flags).
                             const alreadyFlagged = messages[index + 1]?.type === 'flag';
+                            if (desktop && message.role === 'user') {
+                                return (
+                                    <DesktopPrompt
+                                        chatId={chatId}
+                                        contentId={message.contentId}
+                                        text={message.value}
+                                        canAddFlag={!alreadyFlagged}
+                                        onAddFlag={onAddFlagClicked} />
+                                );
+                            }
                             return (
                                 <ChatTextMessage
                                     text={message.value}
@@ -200,17 +245,29 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                             );
                         case 'sources':
                             return <ChatSources sources={message.sources} />;
-                        case 'turnUsage':
+                        case 'turnUsage': {
+                            const summary = turnSummaries.get(index);
                             return (
-                                <ChatTurnUsage
-                                    model={message.model}
-                                    totalTimeMs={message.totalTimeMs}
-                                    outputTokens={message.outputTokens}
-                                    outputTps={message.outputTps}
-                                    inputTokens={message.inputTokens}
-                                    cost={message.cost}
-                                />
+                                <>
+                                    <ChatTurnUsage
+                                        model={message.model}
+                                        totalTimeMs={message.totalTimeMs}
+                                        outputTokens={message.outputTokens}
+                                        outputTps={message.outputTps}
+                                        inputTokens={message.inputTokens}
+                                        cost={message.cost}
+                                    />
+                                    {summary && (
+                                        <DesktopTurnSummary
+                                            contentId={summary.contentId}
+                                            files={summary.files}
+                                            added={summary.added}
+                                            removed={summary.removed}
+                                            onReview={onReviewTurn} />
+                                    )}
+                                </>
                             );
+                        }
                         default:
                             return null;
                     }

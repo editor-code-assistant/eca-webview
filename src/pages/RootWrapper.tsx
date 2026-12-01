@@ -165,8 +165,14 @@ const RootWrapper = () => {
         respondWebviewRequest(data.requestId, data);
     });
 
-    // A rollback the webview waits for (Retry): the server's answer.
+    // Requests the webview waits for (Retry, Rollback, Fork, Ask aside): the server's answer.
     useWebviewListener('chat/rollback', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+    useWebviewListener('chat/fork', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+    useWebviewListener('chat/inlinePrompt', (data: any) => {
         if (data?.requestId) respondWebviewRequest(data.requestId, data);
     });
 

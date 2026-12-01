@@ -1,0 +1,115 @@
+// The side panel's Aside tab (side questions), and the Changes tab's
+// "Whole chat / Turn N" switch.
+
+.d-sp-scope {
+    display: flex;
+    width: fit-content;
+    margin: 10px 14px 0;
+    border: 1px solid var(--d-border-strong);
+    border-radius: 7px;
+    overflow: hidden;
+
+    button {
+        border: 0;
+        background: none;
+        color: var(--d-fg-muted);
+        padding: 4px 10px;
+        font: inherit;
+        font-size: 12.5px;
+        cursor: pointer;
+
+        &.on { background: var(--d-bg-active); color: var(--d-fg); cursor: default; }
+        &:not(.on):hover { background: var(--d-bg-hover); color: var(--d-fg); }
+    }
+}
+
+.d-aside {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    gap: 10px;
+    padding: 12px 14px;
+    box-sizing: border-box;
+}
+
+.d-aside-note {
+    margin: 0;
+    font-size: 12.5px;
+    color: var(--d-fg-subtle);
+    line-height: 1.45;
+}
+
+.d-aside-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+}
+
+.d-aside-q {
+    align-self: flex-end;
+    max-width: 90%;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--d-bg-active);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.d-aside-a {
+    overflow-wrap: anywhere;
+
+    p:first-child { margin-top: 0; }
+    p:last-child { margin-bottom: 0; }
+}
+
+.d-aside-tool,
+.d-aside-busy {
+    color: var(--d-fg-subtle);
+    font-size: 12px;
+}
+
+.d-aside-approve {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 10px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--d-approval) 35%, var(--d-border));
+    background: color-mix(in srgb, var(--d-approval) 8%, transparent);
+    font-size: 12.5px;
+
+    .d-icon { flex-shrink: 0; color: var(--d-approval); }
+    .what {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+.d-aside-input {
+    display: flex;
+    gap: 6px;
+    align-items: flex-end;
+
+    textarea {
+        flex: 1;
+        resize: none;
+        border: 1px solid var(--d-border-strong);
+        border-radius: 8px;
+        background: var(--d-bg-panel-2);
+        color: var(--d-fg);
+        padding: 6px 9px;
+        font: inherit;
+        font-size: 13px;
+        outline: none;
+
+        &:focus { border-color: var(--d-accent); }
+    }
+}
