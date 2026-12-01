@@ -1,11 +1,10 @@
 import { memo, useDeferredValue } from 'react';
 import { ErrorBoundary } from 'react-error-boundary';
 import Markdown from 'react-markdown';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { dracula } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import remarkGfm from 'remark-gfm';
 import { webviewSend } from '../../hooks';
 import { MarkdownErrorFallback, captureComponentStack } from '../components/ErrorFallback';
+import { CodeBlock } from './CodeBlock';
 
 interface Props {
     content?: string,
@@ -51,32 +50,8 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ content, codeClassName
                     const match = /language-(\w+)/.exec(className || '')
                     const isBlock = node?.position && String(children).includes('\n');
 
-                    if (match) {
-                        return (
-                            <SyntaxHighlighter
-                                customStyle={{ scrollbarWidth: 'thin' }}
-                                wrapLines={true}
-                                wrapLongLines={true}
-                                PreTag="div"
-                                children={String(children).replace(/\n$/, '')}
-                                language={match[1]}
-                                style={dracula}
-                            />
-                        );
-                    }
-
-                    if (isBlock) {
-                        return (
-                            <SyntaxHighlighter
-                                customStyle={{ scrollbarWidth: 'thin' }}
-                                wrapLines={true}
-                                wrapLongLines={true}
-                                PreTag="div"
-                                children={String(children).replace(/\n$/, '')}
-                                language={'text'}
-                                style={dracula}
-                            />
-                        );
+                    if (match || isBlock) {
+                        return <CodeBlock code={String(children).replace(/\n$/, '')} language={match?.[1]} />;
                     }
 
                     return (
@@ -84,6 +59,11 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ content, codeClassName
                             {children}
                         </code>
                     );
+                },
+                // Fenced blocks render as a CodeBlock (its own box); the
+                // <pre> around it would only add margins and monospace.
+                pre(props) {
+                    return <>{props.children}</>;
                 },
                 a(props) {
                     const { href, children, ...rest } = props;

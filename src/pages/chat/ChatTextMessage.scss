@@ -67,6 +67,7 @@
 
 // Assistant message — clean, no decoration
 .assistant-message {
+    position: relative;
     line-height: 1.5;
     padding: 0.1em 0;
     min-width: 0;
@@ -74,6 +75,41 @@
     // to wrap inside the message column instead of overflowing on narrow
     // viewports (e.g. mobile browsers).
     overflow-wrap: anywhere;
+
+    // Copy, revealed on hover: hangs right under the text, in the gap
+    // before the next message, so it neither shifts nor covers anything.
+    .assistant-message-actions {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        z-index: 1;
+        display: flex;
+        gap: 0.5em;
+        opacity: 0;
+        transition: opacity 0.12s;
+
+        .action-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: var(--eca-fg);
+            opacity: 0.55;
+            padding: 0.1em;
+            border-radius: 0.2em;
+            font-size: 0.8em;
+            line-height: 1;
+            transition: opacity 0.1s;
+
+            &:hover {
+                opacity: 1;
+            }
+        }
+    }
+
+    &:hover .assistant-message-actions,
+    .assistant-message-actions:focus-within {
+        opacity: 1;
+    }
 }
 
 // System message — warning-toned

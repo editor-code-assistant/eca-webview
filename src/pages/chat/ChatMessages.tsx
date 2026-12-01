@@ -4,13 +4,17 @@ import { useSelector } from 'react-redux';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChatMessage } from '../../redux/slices/chat';
 import { State, useEcaDispatch } from '../../redux/store';
-import { addFlag, forkFromFlag, removeFlag, rollbackChat } from '../../redux/thunks/chat';
+import { addFlag, forkFromFlag, removeFlag, retryPrompt, rollbackChat, sendPromptToCurrentChat } from '../../redux/thunks/chat';
+import { editorReadInput } from '../../redux/thunks/editor';
+import { isDesktop } from '../../desktop/link';
 import { MessageErrorFallback, captureComponentStack } from '../components/ErrorFallback';
+import { ChatErrorCard } from './ChatErrorCard';
 import { ChatHook } from './ChatHook';
 import { ChatImage } from './ChatImage';
 import './ChatMessages.scss';
 import { ChatQuestion } from './ChatQuestion';
 import { ChatReason } from './ChatReason';
+import { ChatSources } from './ChatSources';
 import { ChatTextMessage } from './ChatTextMessage';
 import { ChatFlag } from './ChatFlag';
 import { ChatToolCall } from './ChatToolCall';
@@ -58,8 +62,11 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
         dispatch(rollbackChat({ chatId, contentId }));
     }, [dispatch, chatId]);
 
-    const onAddFlagClicked = useCallback((contentId: string) => {
-        dispatch(addFlag({ chatId, contentId }));
+    // A flag is a named checkpoint: ask for the name (Esc cancels).
+    const onAddFlagClicked = useCallback(async (contentId: string) => {
+        const name = (await dispatch(editorReadInput({ message: 'Name this flag (a checkpoint to fork or roll back to)' }))).payload as string | null;
+        if (name === null || name === undefined) return;
+        dispatch(addFlag({ chatId, contentId, text: name.trim() || 'Checkpoint' }));
     }, [dispatch, chatId]);
 
     const onForkFromFlagClicked = useCallback((contentId: string) => {
@@ -69,6 +76,26 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
     const onRemoveFlagClicked = useCallback((contentId: string) => {
         dispatch(removeFlag({ chatId, contentId }));
     }, [dispatch, chatId]);
+
+    // A failed turn's error card offers Retry while it's still the latest
+    // turn: the prompt it retries is the last user message before it.
+    const lastUserIndex = useMemo(() => {
+        for (let i = messages.length - 1; i >= 0; i--) {
+            const m = messages[i];
+            if (m.type === 'text' && m.role === 'user') return i;
+        }
+        return -1;
+    }, [messages]);
+    const lastUser = lastUserIndex >= 0 ? messages[lastUserIndex] : undefined;
+    const retryContentId = lastUser?.type === 'text' ? lastUser.contentId : undefined;
+    const retryText = lastUser?.type === 'text' ? lastUser.value : undefined;
+    // Desktop only for now: Retry waits for the host to answer the rollback.
+    const onRetryClicked = useMemo(() => (isDesktop() && retryContentId && retryText
+        ? () => { dispatch(retryPrompt({ chatId, contentId: retryContentId, prompt: retryText })); }
+        : undefined), [dispatch, chatId, retryContentId, retryText]);
+    const onCompactClicked = useCallback(() => {
+        dispatch(sendPromptToCurrentChat({ prompt: '/compact' }));
+    }, [dispatch]);
 
     return (
         <div className="messages-wrapper">
@@ -91,6 +118,16 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                 const renderMessage = () => {
                     switch (message.type) {
                         case 'text': {
+                            if (message.role === 'system' && message.error) {
+                                const latest = index > lastUserIndex;
+                                return (
+                                    <ChatErrorCard
+                                        text={message.value}
+                                        errorType={message.error.type}
+                                        onRetry={latest ? onRetryClicked : undefined}
+                                        onCompact={latest && message.error.type === 'context-overflow' ? onCompactClicked : undefined} />
+                                );
+                            }
                             // A flag is always inserted right after its target
                             // message — if one is already there, don't offer
                             // adding another (prevents stacking duplicate flags).
@@ -161,6 +198,8 @@ export function ChatMessages({ chatId, children }: ChatMessagesProps) {
                                     base64={message.base64}
                                 />
                             );
+                        case 'sources':
+                            return <ChatSources sources={message.sources} />;
                         case 'turnUsage':
                             return (
                                 <ChatTurnUsage

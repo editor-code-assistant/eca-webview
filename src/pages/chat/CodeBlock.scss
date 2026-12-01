@@ -1,0 +1,75 @@
+// A fenced code block in a message: a header (language + Copy) over the
+// highlighted code. Colors follow the Prism theme picked for the host's
+// light or dark theme (dracula / one-light).
+.md-code {
+    margin: 0.5em 0;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    overflow: hidden;
+    max-width: 100%;
+    min-width: 0;
+
+    .md-code-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 26px;
+        padding: 2px 4px 2px 12px;
+        font-size: 0.78em;
+        line-height: 1.4;
+    }
+
+    .md-code-lang {
+        font-family: var(--eca-monospace-font, "SF Mono", "Fira Code", Menlo, Consolas, monospace);
+        opacity: 0.75;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .md-code-copy {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        flex: none;
+        padding: 2px 8px;
+        border: 0;
+        border-radius: 4px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        opacity: 0.75;
+        cursor: pointer;
+
+        .codicon {
+            font-size: 13px;
+        }
+
+        &:hover,
+        &:focus-visible {
+            opacity: 1;
+            background: rgba(128, 128, 128, 0.2);
+        }
+    }
+
+    &.dark {
+        background: #282a36;
+        border-color: rgba(255, 255, 255, 0.06);
+
+        .md-code-header {
+            background: #21222c;
+            color: #c9cbd8;
+        }
+    }
+
+    &.light {
+        background: #fafafa;
+        border-color: rgba(0, 0, 0, 0.1);
+
+        .md-code-header {
+            background: #eef0f3;
+            color: #383a42;
+        }
+    }
+}

@@ -53,6 +53,10 @@ function messagesToMarkdown(messages: ChatMessage[]): string {
                 parts.push(`*[Image: ${msg.mediaType}, ${formatBytes(base64ByteLength(msg.base64))}]*`);
                 break;
             }
+            case 'sources': {
+                parts.push(`**Sources**\n\n${msg.sources.map((s, i) => `${i + 1}. [${s.title.replace(/[[\]]/g, '')}](${s.url})`).join('\n')}`);
+                break;
+            }
         }
     }
 

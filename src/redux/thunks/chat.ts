@@ -4,7 +4,7 @@ import { webviewSend, webviewSendAndGet } from "../../hooks";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
 import { ChatContext, ChatSummary } from "../../protocol";
 import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, endReplay, incRequestId, removeContexts, removeFlagMessage, rollbackResume, setPrefillPrompt, setResumableChats } from "../slices/chat";
-import { ThunkApiType } from "../store";
+import type { State, ThunkApiType } from "../store";
 
 function refineContext(context: ChatPreContext, cursorFocus?: CursorFocus): ChatContext | null {
     switch (context.type) {
@@ -135,11 +135,12 @@ export const rollbackChat = createAsyncThunk<void, { chatId: string, contentId: 
     }
 );
 
-export const addFlag = createAsyncThunk<void, { chatId: string, contentId: string }, ThunkApiType>(
+/** A flag is a named checkpoint (`text` is required by the server): the name tells flags apart. */
+export const addFlag = createAsyncThunk<void, { chatId: string, contentId: string, text: string }, ThunkApiType>(
     "chat/addFlag",
-    async ({ chatId, contentId }, { dispatch }) => {
+    async ({ chatId, contentId, text }, { dispatch }) => {
         dispatch(beginReplay({ chatId }));
-        webviewSend('chat/addFlag', { chatId, contentId });
+        webviewSend('chat/addFlag', { chatId, contentId, text });
         setTimeout(() => dispatch(endReplay({ chatId })), REPLAY_WINDOW_MS);
     }
 );
@@ -304,27 +305,58 @@ export const openChat = createAsyncThunk<
     }
 );
 
+/**
+ * The model, agent and variant a prompt in `chatId` goes with: the chat's
+ * own selection (set via scoped `config/updated`), else the global
+ * last-known mirrors, else the first available.
+ */
+function promptSelection(state: State, chatId: string) {
+    const chat = state.chat.chats[chatId];
+    const model = chat?.selectedModel
+        || state.server.config.chat.selectModel
+        || state.server.config.chat.models[0];
+    const agent = chat?.selectedAgent
+        || state.server.config.chat.selectAgent
+        || state.server.config.chat.agents[0];
+    const variant = chat?.selectedVariant !== undefined
+        ? chat.selectedVariant
+        : state.server.config.chat.selectedVariant;
+    return { model, agent, variant };
+}
+
 export const sendPromptToCurrentChat = createAsyncThunk<void, { prompt: string }, ThunkApiType>(
     "chat/sendPromptToCurrentChat",
     async ({ prompt }, { dispatch, getState }) => {
         const state = getState();
         const chatId = state.chat.selectedChat;
-        const chat = state.chat.chats[chatId];
-        // Prefer per-chat selection (set via scoped `config/updated`)
-        // before falling back to the global last-known mirrors and
-        // finally the first-available list entry.
-        const model = chat?.selectedModel
-            || state.server.config.chat.selectModel
-            || state.server.config.chat.models[0];
-        const agent = chat?.selectedAgent
-            || state.server.config.chat.selectAgent
-            || state.server.config.chat.agents[0];
-        const variant = chat?.selectedVariant !== undefined
-            ? chat.selectedVariant
-            : state.server.config.chat.selectedVariant;
-
+        const { model, agent, variant } = promptSelection(state, chatId);
         if (model && agent) {
             dispatch(sendPrompt({ prompt, chatId, model, agent, variant }));
         }
+    }
+);
+
+/**
+ * Retry a turn that failed (rate limit, network, provider error…): take
+ * the failed prompt and everything after it out of the conversation —
+ * messages only, files stay as they are — then send the prompt again, so
+ * the chat reads as if the failure never happened and the model doesn't
+ * get the prompt twice (the server keeps a failed prompt for the next one).
+ * When the host can't roll back (no answer), the prompt is just sent again.
+ */
+export const retryPrompt = createAsyncThunk<void, { chatId: string, contentId: string, prompt: string }, ThunkApiType>(
+    "chat/retryPrompt",
+    async ({ chatId, contentId, prompt }, { dispatch, getState }) => {
+        const { model, agent, variant } = promptSelection(getState(), chatId);
+        if (!model || !agent) return;
+        dispatch(beginReplay({ chatId }));
+        try {
+            const result = await webviewSendAndGet('chat/rollback', { chatId, contentId, include: ['messages'] }, 10000);
+            if (result?.error) console.warn('[ECA] Retry: the rollback failed, sending again anyway:', result.error);
+        } catch (err) {
+            console.warn('[ECA] Retry: no rollback answer, sending again:', err);
+        }
+        setTimeout(() => dispatch(endReplay({ chatId })), REPLAY_WINDOW_MS);
+        dispatch(sendPrompt({ prompt, chatId, model, agent, variant }));
     }
 );

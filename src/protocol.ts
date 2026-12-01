@@ -296,6 +296,12 @@ interface ChatProgressContent {
     type: 'progress';
     state: 'running' | 'finished';
     text?: string;
+    /**
+     * `finished` only: the turn ended because of this error (also shown in
+     * the chat as text). `type`: 'network', 'overloaded', 'rate-limited',
+     * 'quota-exhausted', 'auth', 'context-overflow', 'unknown'…
+     */
+    error?: { message: string; type?: string };
 }
 
 export interface ContextBreakdownCategory {

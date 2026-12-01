@@ -165,6 +165,11 @@ const RootWrapper = () => {
         respondWebviewRequest(data.requestId, data);
     });
 
+    // A rollback the webview waits for (Retry): the server's answer.
+    useWebviewListener('chat/rollback', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+
     useWebviewListener('config/updated', (config: { [key: string]: any }) => {
         // Always update the global last-known mirrors (models list,
         // selectModel, selectAgent, …) so newly-created chats inherit

@@ -12,6 +12,7 @@ import { ChatToolCall } from './ChatToolCall';
 import { ChatReason } from './ChatReason';
 import { ChatHook } from './ChatHook';
 import { ChatImage } from './ChatImage';
+import { ChatSources } from './ChatSources';
 import { ChatTime } from './ChatTime';
 import './ChatSubagentToolCall.scss';
 
@@ -112,6 +113,12 @@ function SubagentMessages({ messages, subagentChatId, depth }: { messages: ChatM
                                     mediaType={message.mediaType}
                                     base64={message.base64}
                                 />
+                            </div>
+                        );
+                    case 'sources':
+                        return (
+                            <div key={`subagent-sources-${index}`}>
+                                <ChatSources sources={message.sources} />
                             </div>
                         );
                     default:

@@ -8,6 +8,8 @@ interface ChatMessageText {
     value: string,
     contentId?: string,
     timestamp?: number,
+    /** A system text that is the error which ended a turn (shown as an error card). */
+    error?: { type?: string },
 }
 
 interface ChatMessageToolCall {
@@ -77,7 +79,14 @@ interface ChatMessageTurnUsage {
     cost?: string,
 }
 
-export type ChatMessage = ChatMessageText | ChatMessageReason | ChatMessageToolCall | ChatMessageHook | ChatMessageFlag | ChatMessageImage | ChatMessageTurnUsage;
+/** Web pages the answer used (`url` content, e.g. from a provider's web search). */
+interface ChatMessageSources {
+    type: 'sources',
+    role: string,
+    sources: { title: string, url: string }[],
+}
+
+export type ChatMessage = ChatMessageText | ChatMessageReason | ChatMessageToolCall | ChatMessageHook | ChatMessageFlag | ChatMessageImage | ChatMessageTurnUsage | ChatMessageSources;
 
 interface CursorPreContext {
     type: 'cursor';
@@ -286,10 +295,15 @@ function applyContentToMessages(messages: ChatMessage[], role: ChatContentRole, 
                 }
                 case 'assistant': {
                     const lastMessage = messages[messages.length - 1];
+                    // Sources arrive mid-answer: keep the answer in one
+                    // piece, with its sources after it.
+                    const beforeSources = lastMessage?.type === 'sources' ? messages[messages.length - 2] : undefined;
                     if (lastMessage && lastMessage.type === 'text' && lastMessage.role === 'assistant') {
                         const newMsg = { ...lastMessage } as ChatMessageText;
                         newMsg.value += content.text;
                         messages[messages.length - 1] = newMsg;
+                    } else if (beforeSources && beforeSources.type === 'text' && beforeSources.role === 'assistant') {
+                        messages[messages.length - 2] = { ...beforeSources, value: beforeSources.value + content.text };
                     } else {
                         messages.push({
                             type: 'text',
@@ -451,7 +465,22 @@ function applyContentToMessages(messages: ChatMessage[], role: ChatContentRole, 
             });
             break;
         }
-        // progress, usage, metadata, url are not message-level — handled separately.
+        // A web page the answer used: gathered in one Sources row per
+        // answer (consecutive ones join it), each page once.
+        case 'url': {
+            if (!content.url) break;
+            const source = { title: content.title || content.url, url: content.url };
+            const lastMessage = messages[messages.length - 1];
+            if (lastMessage?.type === 'sources') {
+                if (!lastMessage.sources.some((s) => s.url === source.url)) {
+                    messages[messages.length - 1] = { ...lastMessage, sources: [...lastMessage.sources, source] };
+                }
+            } else {
+                messages.push({ type: 'sources', role, sources: [source] });
+            }
+            break;
+        }
+        // progress, usage, metadata are not message-level — handled separately.
         // turnUsage too: shown for the chat's own turns only, not in subagents.
     }
 }
@@ -461,6 +490,27 @@ function applyContentToMessages(messages: ChatMessage[], role: ChatContentRole, 
  * between `addContentReceived` (single event) and `batchContentReceived`
  * (bulk restore). Operates on the Immer draft state directly.
  */
+/**
+ * The turn ended with `error` (a `finished` progress carrying it): mark the
+ * system text the server showed for it as the turn's error, or add one when
+ * it showed none, so the chat renders an error card instead of plain text.
+ */
+function markTurnError(chat: Chat, error: { message: string; type?: string }): void {
+    const message = (error.message ?? '').trim();
+    for (let i = chat.messages.length - 1; i >= 0; i--) {
+        const msg = chat.messages[i];
+        if (msg.type === 'text' && msg.role === 'user') break;
+        if (msg.type === 'text' && msg.role === 'system' && !msg.error
+            && (!message || msg.value.includes(message))) {
+            chat.messages[i] = { ...msg, error: { type: error.type } };
+            return;
+        }
+    }
+    if (message) {
+        chat.messages.push({ type: 'text', role: 'system', value: message, error: { type: error.type }, timestamp: Date.now() });
+    }
+}
+
 function processContentEvent(state: ChatState, payload: ChatContentReceivedParams) {
     const { chatId, parentChatId, role, content } = payload;
 
@@ -660,6 +710,7 @@ function processContentEvent(state: ChatState, payload: ChatContentReceivedParam
                         chat.pendingPrompts.unshift(chat.steerMessage);
                         chat.steerMessage = undefined;
                     }
+                    if (content.error) markTurnError(chat, content.error);
                     break;
                 }
             }

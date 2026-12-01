@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import { State } from '../../redux/store';
 import { Task } from '../../protocol';
 import { useBackgroundCollapse } from '../../hooks';
+import { isDesktop } from '../../desktop/link';
 import './ChatTask.scss';
 
 interface Props {
@@ -18,6 +19,24 @@ export function ChatTask({ chatId }: Props) {
     const cardRef = useRef<HTMLDivElement>(null);
     const collapse = () => setExpanded(false);
     const { onMouseDown, onMouseUp } = useBackgroundCollapse(expanded, collapse, cardRef);
+
+    // Desktop shows the open list over the chat (a dropdown, so the chat
+    // doesn't jump): a click elsewhere or Esc closes it.
+    useEffect(() => {
+        if (!expanded || !isDesktop()) return;
+        const onPointerDown = (e: PointerEvent) => {
+            if (cardRef.current && !cardRef.current.contains(e.target as Node)) setExpanded(false);
+        };
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setExpanded(false);
+        };
+        document.addEventListener('pointerdown', onPointerDown, true);
+        document.addEventListener('keydown', onKeyDown);
+        return () => {
+            document.removeEventListener('pointerdown', onPointerDown, true);
+            document.removeEventListener('keydown', onKeyDown);
+        };
+    }, [expanded]);
 
     if (!taskState && !taskLoading) {
         return null;
@@ -59,24 +78,30 @@ export function ChatTask({ chatId }: Props) {
             </div>
             <AnimatePresence initial={false}>
                 {expanded && tasks.length > 0 && (
+                    // The wrapper animates the height (and must clip while
+                    // it does); the list inside scrolls — an inline
+                    // `overflow: hidden` on the list itself cut every task
+                    // past its max height (#21).
                     <motion.div
-                        className="chat-task-list"
+                        className="chat-task-list-wrap"
                         initial={{ height: 0, opacity: 0 }}
                         animate={{ height: "auto", opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
                         transition={{ duration: 0.2, ease: "easeOut" }}
                         style={{ overflow: "hidden" }}
                     >
-                        {tasks.map((task: Task) => (
-                            <div
-                                key={task.id}
-                                className={`chat-task-item ${task.status}`}
-                                title={task.description || task.subject}
-                            >
-                                <i className={`codicon ${task.status === 'done' ? 'codicon-pass-filled' : 'codicon-circle-large-outline'} chat-task-checkbox`} />
-                                <span className="chat-task-subject">{task.subject}</span>
-                            </div>
-                        ))}
+                        <div className="chat-task-list scrollable">
+                            {tasks.map((task: Task) => (
+                                <div
+                                    key={task.id}
+                                    className={`chat-task-item ${task.status}`}
+                                    title={task.description || task.subject}
+                                >
+                                    <i className={`codicon ${task.status === 'done' ? 'codicon-pass-filled' : 'codicon-circle-large-outline'} chat-task-checkbox`} />
+                                    <span className="chat-task-subject">{task.subject}</span>
+                                </div>
+                            ))}
+                        </div>
                     </motion.div>
                 )}
             </AnimatePresence>

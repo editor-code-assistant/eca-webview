@@ -1,4 +1,5 @@
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo } from "react";
+import { copyIcon, useCopy } from "../../clipboard";
 import { MarkdownContent } from "./MarkdownContent";
 import './ChatTextMessage.scss';
 
@@ -51,16 +52,8 @@ function preprocessUserMessage(text: string): string {
 
 export const ChatTextMessage = memo(({ role, text, contentId, canAddFlag, onRollback, onAddFlag, showActions = true }: Props) => {
     const processedText = useMemo(() => role === 'user' ? preprocessUserMessage(text) : text, [role, text]);
-    const [copied, setCopied] = useState(false);
-
-    const onCopyClicked = () => {
-        navigator.clipboard.writeText(text)
-            .then(() => {
-                setCopied(true);
-                window.setTimeout(() => setCopied(false), 1500);
-            })
-            .catch(err => console.error('Failed to copy message:', err));
-    };
+    const [copyState, copy] = useCopy();
+    const onCopyClicked = () => copy(text);
 
     if (role === 'system') {
         return (
@@ -80,8 +73,8 @@ export const ChatTextMessage = memo(({ role, text, contentId, canAddFlag, onRoll
                 </div>
                 {showActions && (
                     <div className="user-message-actions">
-                        <button onClick={onCopyClicked} className="action-btn" title="Copy message">
-                            <i className={`codicon ${copied ? 'codicon-check' : 'codicon-copy'}`} />
+                        <button onClick={onCopyClicked} className="action-btn" title="Copy message" aria-label="Copy message">
+                            <i className={`codicon ${copyIcon(copyState)}`} />
                         </button>
                         {onAddFlag && contentId && canAddFlag && (
                             <button onClick={() => onAddFlag(contentId)} className="action-btn" title="Add flag after this message">
@@ -99,10 +92,18 @@ export const ChatTextMessage = memo(({ role, text, contentId, canAddFlag, onRoll
         );
     }
 
-    // Assistant
+    // Assistant: Copy shows on hover, just below the text (in the gap to
+    // the next message, so it takes no room).
     return (
         <div className="assistant-message">
             <MarkdownContent content={text} />
+            {showActions && (
+                <div className="assistant-message-actions">
+                    <button onClick={onCopyClicked} className="action-btn" title="Copy answer" aria-label="Copy answer">
+                        <i className={`codicon ${copyIcon(copyState)}`} />
+                    </button>
+                </div>
+            )}
         </div>
     );
 });
