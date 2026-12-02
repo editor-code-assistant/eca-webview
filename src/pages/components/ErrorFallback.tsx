@@ -26,7 +26,7 @@ export function captureComponentStack(error: Error, info: ErrorInfo) {
 // Clipboard helper
 // ---------------------------------------------------------------------------
 
-function buildErrorReport(error: Error | undefined): string {
+export function buildErrorReport(error: Error | undefined): string {
     if (!error) return 'Unknown error';
 
     const parts: string[] = [`Error: ${error.message}`];

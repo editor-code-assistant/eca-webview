@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ErrorBoundary, FallbackProps } from 'react-error-boundary';
 import { useSelector } from 'react-redux';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ROUTES } from '../../../App';
+import { buildErrorReport, captureComponentStack } from '../../components/ErrorFallback';
 import { DesktopIcon, DesktopIconName } from '../../../desktop/DesktopIcon';
 import { desktopAction } from '../../../desktop/link';
 import { selectCurrentWorkspace, selectDesktop } from '../../../redux/slices/desktop';
@@ -31,8 +33,8 @@ interface NavItem {
 
 const NAV: Array<{ group: string } | NavItem> = [
     { group: 'App' },
-    { id: 'general', label: 'General', icon: 'sliders', keywords: 'startup restore reopen launch sleep idle memory awake delete undo confirm notifications alerts approval finished enter steer queue send keys' },
-    { id: 'appearance', label: 'Appearance', icon: 'palette', keywords: 'theme dark light system custom themes accent color text size font code zoom width density compact' },
+    { id: 'general', label: 'General', icon: 'sliders', keywords: 'startup restore reopen launch sleep idle memory awake delete undo confirm notifications alerts approval finished enter steer queue send keys files open editor vscode code cursor zed path' },
+    { id: 'appearance', label: 'Appearance', icon: 'palette', keywords: 'theme dark light system custom themes accent color text size font code zoom width density compact motion animation reduce accessibility' },
     { id: 'shortcuts', label: 'Keyboard shortcuts', icon: 'keyboard', keywords: 'keys hotkeys keybindings' },
     { group: 'AI' },
     { id: 'providers', label: 'Models & providers', icon: 'cpu', keywords: 'login logout api key copilot anthropic claude openai gpt gemini ollama models' },
@@ -65,9 +67,44 @@ function ServerScopeNote({ what }: { what: string }) {
         return <Note>{ws.name} is asleep: it wakes up to list its {what}.</Note>;
     }
     if (ws.status === 'failed') {
-        return <Note warn>The server of {ws.name} failed to start — {what} can't be listed until it runs. <a onClick={() => desktopAction('retry', { workspaceId: ws.id })}>Retry</a></Note>;
+        return <Note warn>The server of {ws.name} failed to start — {what} can't be listed until it runs. <button type="button" className="d-link" onClick={() => desktopAction('retry', { workspaceId: ws.id })}>Retry</button></Note>;
     }
     return null;
+}
+
+/**
+ * A section that broke while drawing: said in its place — the rest of
+ * Settings keeps working — with a way to try again, the details to
+ * report, and the logs.
+ */
+function SectionError({ error, resetErrorBoundary, label, onLogs }: FallbackProps & { label: string; onLogs?: () => void }) {
+    const [copied, setCopied] = useState(false);
+    const copy = async () => {
+        try {
+            await navigator.clipboard.writeText(buildErrorReport(error));
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            setCopied(false);
+        }
+    };
+    return (
+        <div className="d-set-error" role="alert">
+            <DesktopIcon name="alertCircle" size={18} />
+            <div className="tx">
+                <div className="t">{label} couldn’t be shown</div>
+                <div className="s">Something in this section broke while it was drawn; the rest of Settings still works.</div>
+                {error?.message && <pre className="msg">{error.message}</pre>}
+                <div className="actions">
+                    <button type="button" className="d-btn sm primary" onClick={resetErrorBoundary}>Try again</button>
+                    <button type="button" className="d-btn sm" onClick={() => void copy()}>
+                        <DesktopIcon name={copied ? 'check' : 'copy'} size={13} />{copied ? 'Copied' : 'Copy details'}
+                    </button>
+                    {onLogs && <button type="button" className="d-btn sm ghost" onClick={onLogs}>Logs</button>}
+                </div>
+            </div>
+        </div>
+    );
 }
 
 function SectionBody({ id }: { id: SectionId }) {
@@ -201,7 +238,18 @@ export function DesktopSettings() {
                     </button>
                 </div>
                 <div className={`d-set-body scrollable section-${section}`} key={section}>
-                    <SectionBody id={section} />
+                    <ErrorBoundary
+                        onError={captureComponentStack}
+                        fallbackRender={(props) => (
+                            <SectionError
+                                {...props}
+                                label={current?.label ?? 'This section'}
+                                onLogs={section === 'logs' ? undefined : () => setSection('logs')}
+                            />
+                        )}
+                    >
+                        <SectionBody id={section} />
+                    </ErrorBoundary>
                 </div>
             </div>
         </div>

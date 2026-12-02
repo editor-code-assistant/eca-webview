@@ -1,9 +1,15 @@
 import { createSlice } from "@reduxjs/toolkit";
-import { ChatAgent, ChatCommand, ChatContent, ChatContentReceivedParams, ChatContentRole, ChatContext, ChatFile, ChatSummary, ContextBreakdown, PendingQuestion, ProviderQuota, SubagentDetails, TaskDetails, ToolCallDetails, ToolCallOrigin, ToolCallOutput, ToolCallProgress } from "../../protocol";
+import { ChatAgent, ChatCommand, ChatContent, ChatContentReceivedParams, ChatContentRole, ChatContext, ChatFile, ChatHistoryMeta, ChatSummary, ContextBreakdown, PendingQuestion, ProviderQuota, SubagentDetails, TaskDetails, ToolCallDetails, ToolCallOrigin, ToolCallOutput, ToolCallProgress } from "../../protocol";
 import { isDesktop } from "../../desktop/link";
 import { newChatId } from "../../util";
 
+/**
+ * Every message of a chat gets a `uid` when it first shows up: a stable
+ * identity for the list (React keys, the outline), which indexes aren't
+ * once older messages are paged in above the loaded ones.
+ */
 interface ChatMessageText {
+    uid?: number,
     type: 'text',
     role: string,
     value: string,
@@ -14,6 +20,7 @@ interface ChatMessageText {
 }
 
 interface ChatMessageToolCall {
+    uid?: number,
     type: 'toolCall',
     status: 'preparing' | 'run' | 'running' | 'succeeded' | 'failed' | 'rejected',
     role: ChatContentRole,
@@ -33,6 +40,7 @@ interface ChatMessageToolCall {
 }
 
 interface ChatMessageReason {
+    uid?: number,
     type: 'reason',
     role: ChatContentRole,
     id: string,
@@ -42,6 +50,7 @@ interface ChatMessageReason {
 }
 
 interface ChatMessageHook {
+    uid?: number,
     type: 'hook',
     role: ChatContentRole,
     id: string,
@@ -53,6 +62,7 @@ interface ChatMessageHook {
 }
 
 interface ChatMessageFlag {
+    uid?: number,
     type: 'flag',
     text: string,
     contentId: string,
@@ -63,6 +73,7 @@ interface ChatMessageFlag {
  * its tool call, see `ChatImageContent`.
  */
 interface ChatMessageImage {
+    uid?: number,
     type: 'image',
     role: ChatContentRole,
     mediaType: string,
@@ -71,6 +82,7 @@ interface ChatMessageImage {
 
 /** What a turn used, shown under its answer, see `ChatTurnUsageContent`. */
 interface ChatMessageTurnUsage {
+    uid?: number,
     type: 'turnUsage',
     model?: string,
     totalTimeMs?: number,
@@ -82,6 +94,7 @@ interface ChatMessageTurnUsage {
 
 /** Web pages the answer used (`url` content, e.g. from a provider's web search). */
 interface ChatMessageSources {
+    uid?: number,
     type: 'sources',
     role: string,
     sources: { title: string, url: string }[],
@@ -220,6 +233,34 @@ export interface Chat {
      * Cleared by a timeout in the same thunks (`endReplay`).
      */
     replaying?: boolean,
+    /**
+     * A long chat opened with its newest messages only (hosts with
+     * `incrementalUpdates`): older ones are paged in as the reader
+     * scrolls up. Unset: the chat is all here.
+     */
+    history?: ChatHistory,
+}
+
+/** See `Chat.history`. */
+export interface ChatHistory {
+    /** Pages older messages (`chat/history` `before`); null at the start of the chat. */
+    beforeCursor: string | null,
+    /** Messages in the whole chat, as last told. */
+    total?: number,
+    /** Messages loaded so far, as the server counts them. */
+    loaded?: number,
+    loading?: boolean,
+    /** Loading the rest of the chat at once (find's "Search all"). */
+    loadingAll?: boolean,
+    /** The last page didn't come (the reader can try again). */
+    failed?: boolean,
+    /**
+     * Messages with a uid up to this one came in from older pages:
+     * they don't animate in.
+     */
+    pagedUpTo?: number,
+    /** Rolled back since it was opened: `loaded` no longer adds up (counts aren't shown). */
+    approximate?: boolean,
 }
 
 interface ChatUsage {
@@ -284,6 +325,8 @@ interface SubagentMapping {
 interface ChatState {
     chats: { [key: string]: Chat },
     chatLocalId: number,
+    /** The last message uid given (see `ChatMessage.uid`). */
+    messageSeq: number,
     selectedChat: string,
     contexts?: ChatContext[],
     commands?: ChatCommand[],
@@ -315,6 +358,33 @@ function isTaskToolCall(content: ChatContent): boolean {
         return content.server === 'eca' && content.name === 'task';
     }
     return false;
+}
+
+/**
+ * The index of the message `id` names: a prompt or flag (`contentId`),
+ * or a tool call, reasoning or hook (`id`). -1 when not loaded.
+ */
+export function lastIndexOfMessage(messages: ChatMessage[], id: string): number {
+    for (let i = messages.length - 1; i >= 0; i--) {
+        const m = messages[i];
+        if ((m.type === 'text' || m.type === 'flag') && m.contentId === id) return i;
+        if ((m.type === 'toolCall' || m.type === 'reason' || m.type === 'hook') && m.id === id) return i;
+    }
+    return -1;
+}
+
+/**
+ * Give the messages that just came in (at the end, or a flag put in
+ * place) their uid, see `ChatMessage.uid`.
+ */
+function stampMessages(state: ChatState, messages: ChatMessage[], content: ChatContent): void {
+    let i = messages.length;
+    while (i > 0 && messages[i - 1].uid === undefined) i--;
+    for (; i < messages.length; i++) messages[i].uid = ++state.messageSeq;
+    if (content.type === 'flag' && content.afterContentId) {
+        const flag = messages.find((m) => m.type === 'flag' && m.contentId === content.contentId);
+        if (flag && flag.uid === undefined) flag.uid = ++state.messageSeq;
+    }
 }
 
 /**
@@ -379,6 +449,7 @@ function applyContentToMessages(messages: ChatMessage[], role: ChatContentRole, 
             } else {
                 const existingTool = messages[existingIndex] as ChatMessageToolCall;
                 tool.argumentsText = existingTool.argumentsText + content.argumentsText;
+                tool.uid = existingTool.uid;
                 messages[existingIndex] = tool;
             }
             break;
@@ -490,11 +561,16 @@ function applyContentToMessages(messages: ChatMessage[], role: ChatContentRole, 
             break;
         }
         case 'flag': {
-            messages.push({
-                type: 'flag',
-                text: content.text,
-                contentId: content.contentId,
-            });
+            const flag: ChatMessageFlag = { type: 'flag', text: content.text, contentId: content.contentId };
+            // A flag just added: right after its message — not at all when
+            // that message isn't loaded (an older page brings the flag).
+            if (content.afterContentId) {
+                const at = lastIndexOfMessage(messages, content.afterContentId);
+                const there = messages.some((m) => m.type === 'flag' && m.contentId === content.contentId);
+                if (at >= 0 && !there) messages.splice(at + 1, 0, flag);
+                break;
+            }
+            messages.push(flag);
             break;
         }
         // In the order it comes: right after the tool call that produced it
@@ -809,8 +885,12 @@ function processContentEvent(state: ChatState, payload: ChatContentReceivedParam
             break;
         }
     }
+    stampMessages(state, chat.messages, content);
     state.chats[chatId] = chat;
 }
+
+/** The page of older messages `prependHistory` builds, as a chat of its own for a moment. */
+const HISTORY_PAGE_SUFFIX = '::older-page';
 
 export const chatSlice = createSlice({
     name: 'chat',
@@ -818,6 +898,7 @@ export const chatSlice = createSlice({
         chats: initialChats,
         // 1 was consumed by `_initialChat`; next slot is 2.
         chatLocalId: 2,
+        messageSeq: 0,
         selectedChat: _initialChat.id,
         contexts: undefined,
         commands: undefined,
@@ -872,6 +953,8 @@ export const chatSlice = createSlice({
                 state.chats[chatId].taskState = null;
                 state.chats[chatId].taskLoading = false;
                 state.chats[chatId].turnUsageShown = false;
+                // What comes next is all of the chat, or tells its history.
+                state.chats[chatId].history = undefined;
             }
         },
         resetChat: (state, action) => {
@@ -911,7 +994,7 @@ export const chatSlice = createSlice({
             state.selectedChat = fresh.id;
         },
         chatOpened: (state, action) => {
-            const { chatId, title } = action.payload;
+            const { chatId, title, history } = action.payload as { chatId: string; title?: string; history?: ChatHistoryMeta };
             // Idempotent: the server may emit `chat/opened` for a chat
             // the client already created via UUID-upfront flow, in
             // which case we don't want to clobber its state. Only
@@ -933,6 +1016,11 @@ export const chatSlice = createSlice({
                 if (title) {
                     state.chats[chatId].title = title;
                 }
+            }
+            // A chat the server made (a fork, a side question): its newest
+            // messages follow, older ones are paged.
+            if (history) {
+                state.chats[chatId].history = { beforeCursor: history.beforeCursor, total: history.total, loaded: history.returned };
             }
         },
         selectChat: (state, action) => {
@@ -1047,6 +1135,79 @@ export const chatSlice = createSlice({
             for (const event of events) {
                 processContentEvent(state, event);
             }
+        },
+        /** Where the loaded messages of a long chat sit in its history (see `Chat.history`). */
+        setHistoryMeta: (state, action: { payload: { chatId: string; meta: ChatHistoryMeta } }) => {
+            const { chatId, meta } = action.payload;
+            const chat = state.chats[chatId];
+            if (!chat || !meta) return;
+            chat.history = { beforeCursor: meta.beforeCursor, total: meta.total, loaded: meta.returned };
+        },
+        setHistoryLoading: (state, action: { payload: { chatId: string; loading: boolean; all?: boolean; failed?: boolean } }) => {
+            const { chatId, loading, all, failed } = action.payload;
+            const history = state.chats[chatId]?.history;
+            if (!history) return;
+            history.loading = loading;
+            if (all !== undefined) history.loadingAll = all;
+            if (failed !== undefined) history.failed = failed;
+        },
+        /**
+         * A page of older messages (`chat/history`), above the loaded ones:
+         * built like any content (subagents into their tool call, errors as
+         * cards…) in a chat of its own for a moment, then moved in front.
+         */
+        prependHistory: (state, action: { payload: { chatId: string; contents: ChatContentReceivedParams[]; meta?: ChatHistoryMeta } }) => {
+            const { chatId, contents, meta } = action.payload;
+            const chat = state.chats[chatId];
+            if (!chat) return;
+            const pageId = chatId + HISTORY_PAGE_SUFFIX;
+            state.chats[pageId] = {
+                id: pageId, lastRequestId: 0, messages: [], localId: -1, addedContexts: [], pendingPrompts: [],
+            } as Chat;
+            for (const event of contents ?? []) {
+                // A subagent's content finds its tool call (in the page) by itself.
+                processContentEvent(state, event.parentChatId ? event : { ...event, chatId: pageId });
+            }
+            const page = state.chats[pageId].messages;
+            delete state.chats[pageId];
+            for (const mapping of Object.values(state.subagentChatIdToToolCallId)) {
+                if (mapping.parentChatId === pageId) mapping.parentChatId = chatId;
+            }
+            // An answer split by the page's edge reads as one, as in a full replay.
+            const last = page[page.length - 1];
+            const first = chat.messages[0];
+            if (last?.type === 'text' && last.role === 'assistant' && first?.type === 'text' && first.role === 'assistant') {
+                chat.messages[0] = { ...first, value: last.value + first.value };
+                page.pop();
+            }
+            chat.messages.unshift(...page);
+            const history = chat.history ?? { beforeCursor: null };
+            chat.history = {
+                ...history,
+                beforeCursor: meta ? meta.beforeCursor : null,
+                total: meta?.total ?? history.total,
+                loaded: (history.loaded ?? 0) + (meta?.returned ?? 0),
+                loading: false,
+                failed: false,
+                pagedUpTo: state.messageSeq,
+            };
+        },
+        /**
+         * A rollback done in place (`chat/truncated`): drop the message
+         * `contentId` and all after it, or all after `afterContentId`.
+         * Only for a message loaded here (else the chat is opened again).
+         */
+        truncateMessages: (state, action: { payload: { chatId: string; contentId?: string; afterContentId?: string } }) => {
+            const { chatId, contentId, afterContentId } = action.payload;
+            const chat = state.chats[chatId];
+            const id = afterContentId ?? contentId;
+            if (!chat || !id) return;
+            const at = lastIndexOfMessage(chat.messages, id);
+            if (at < 0) return;
+            chat.messages.splice(afterContentId ? at + 1 : at);
+            chat.turnUsageShown = chat.messages[chat.messages.length - 1]?.type === 'turnUsage';
+            // How many messages are loaded / left isn't known any more.
+            if (chat.history) chat.history.approximate = true;
         },
         setCursorFocus: (state, action) => {
             state.cursorFocus = action.payload as CursorFocus;
@@ -1343,6 +1504,10 @@ export const {
     incRequestId,
     addContentReceived,
     batchContentReceived,
+    setHistoryMeta,
+    setHistoryLoading,
+    prependHistory,
+    truncateMessages,
     resetChat,
     clearChat,
     ensureChat,

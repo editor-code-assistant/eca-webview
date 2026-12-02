@@ -62,12 +62,34 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) 
     );
 }
 
-function Seg<T extends string>({ value, options, onChange }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void }) {
+/**
+ * A choice of a few options, as a radio group: one Tab stop (the chosen
+ * option), the arrow keys pick another.
+ */
+function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: Array<[T, string]>; onChange: (v: T) => void; label?: string }) {
+    const pick = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const at = Math.max(0, options.findIndex(([v]) => v === value));
+        const next = (at + step + options.length) % options.length;
+        onChange(options[next][0]);
+        const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button');
+        buttons[next]?.focus();
+    };
     return (
-        <div className="d-seg" role="radiogroup">
-            {options.map(([v, label]) => (
-                <button type="button" key={v} role="radio" aria-checked={v === value} className={v === value ? 'on' : ''} onClick={() => onChange(v)}>
-                    {label}
+        <div className="d-seg" role="radiogroup" aria-label={label} onKeyDown={pick}>
+            {options.map(([v, text]) => (
+                <button
+                    type="button"
+                    key={v}
+                    role="radio"
+                    aria-checked={v === value}
+                    tabIndex={v === value || !options.some(([o]) => o === value) ? 0 : -1}
+                    className={v === value ? 'on' : ''}
+                    onClick={() => onChange(v)}
+                >
+                    {text}
                 </button>
             ))}
         </div>
@@ -94,6 +116,31 @@ function Select<T extends string | number>({ value, options, onChange, label }: 
         >
             {all.map(([v, text]) => <option key={String(v)} value={String(v)}>{text}</option>)}
         </select>
+    );
+}
+
+/** A command line saved on Enter or when leaving the field (Esc puts the saved one back). */
+function CommandInput({ value, onSave }: { value: string; onSave: (v: string) => void }) {
+    const [draft, setDraft] = useState(value);
+    useEffect(() => setDraft(value), [value]);
+    const commit = () => {
+        const next = draft.trim();
+        if (next !== value) onSave(next);
+    };
+    return (
+        <input
+            className="d-input d-mono"
+            placeholder="idea --line {line} {file}"
+            value={draft}
+            spellCheck={false}
+            aria-label="Command to open files"
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') commit();
+                if (e.key === 'Escape') setDraft(value);
+            }}
+        />
     );
 }
 
@@ -161,6 +208,7 @@ export function GeneralSection() {
                         desc="Chats are deleted on the server. With undo, the deletion waits a few seconds so you can take it back."
                     >
                         <Seg
+                            label="When deleting a chat"
                             value={p.deleteMode ?? 'undo'}
                             options={[['undo', 'Delete with undo'], ['confirm', 'Always ask']]}
                             onChange={(v) => setPrefs({ deleteMode: v })}
@@ -171,11 +219,42 @@ export function GeneralSection() {
                         desc={`Steering adds your message to what ECA is doing, at its next step; a queued one is sent when it finishes. ${keyLabel('Mod+Enter', platform)} does the other.`}
                     >
                         <Seg
+                            label="While ECA works, Enter"
                             value={p.enterWhileWorking ?? 'steer'}
                             options={[['steer', 'Steers'], ['queue', 'Queues']]}
                             onChange={(v) => setPrefs({ enterWhileWorking: v })}
                         />
                     </Row>
+                </Card>
+            </Group>
+            <Group title="Files">
+                <Card>
+                    <Row
+                        title="Open files in"
+                        desc={`A click on a file the chat names previews it in the side panel; ${keyLabel('Mod', platform)}+click, and the preview's Open, open it here.`}
+                    >
+                        <Select
+                            label="Open files in"
+                            value={p.openFilesWith ?? 'system'}
+                            options={[
+                                ['system', 'The system’s default app'],
+                                ['vscode', 'VS Code'],
+                                ['cursor', 'Cursor'],
+                                ['zed', 'Zed'],
+                                ['custom', 'A command of my own…'],
+                            ]}
+                            onChange={(v) => setPrefs({ openFilesWith: v })}
+                        />
+                    </Row>
+                    {p.openFilesWith === 'custom' && (
+                        <Row
+                            stack
+                            title="Command"
+                            desc={<><span className="d-mono">{'{file}'}</span> and <span className="d-mono">{'{line}'}</span> are filled in, e.g. <span className="d-mono">{'idea --line {line} {file}'}</span>. Your shell’s PATH applies.</>}
+                        >
+                            <CommandInput value={p.openFilesCommand ?? ''} onSave={(v) => setPrefs({ openFilesCommand: v })} />
+                        </Row>
+                    )}
                 </Card>
             </Group>
             <Group title="Notifications">
@@ -371,9 +450,9 @@ export function AppearanceSection() {
                 <Note>
                     Add your own themes as JSON files in <code>{shell?.themesDir || '~/.config/eca-desktop/themes'}</code> — colors
                     and fonts over the Dark or Light base, applied live when you save.{' '}
-                    <a onClick={() => desktopAction('openThemesFolder')}>Open themes folder</a>
+                    <button type="button" className="d-link" onClick={() => desktopAction('openThemesFolder')}>Open themes folder</button>
                     {' · '}
-                    <a onClick={() => desktopAction('importTheme')}>Import theme…</a>
+                    <button type="button" className="d-link" onClick={() => desktopAction('importTheme')}>Import theme…</button>
                 </Note>
             </Group>
             <Group>
@@ -434,6 +513,7 @@ export function AppearanceSection() {
                         desc="On large windows. Auto follows the window: 80% of the chat area, from 52em up to 100em. The others stay fixed."
                     >
                         <Seg
+                            label="Chat width"
                             value={p.chatWidth ?? 'auto'}
                             options={[['auto', 'Auto'], ['comfortable', 'Comfortable'], ['wide', 'Wide'], ['full', 'Full']]}
                             onChange={(v) => setPrefs({ chatWidth: v })}
@@ -447,6 +527,7 @@ export function AppearanceSection() {
                         desc={`The chat's changes, tasks and context next to it. Auto opens it on wide windows. Also ${keyLabel('Mod+Alt+B', shell?.platform)}.`}
                     >
                         <Seg
+                            label="Side panel"
                             value={p.sidePanel ?? 'auto'}
                             options={[['auto', 'Auto'], ['open', 'Open'], ['closed', 'Closed']]}
                             onChange={(v) => setPrefs({ sidePanel: v })}
@@ -454,9 +535,21 @@ export function AppearanceSection() {
                     </Row>
                     <Row title="Sidebar density">
                         <Seg
+                            label="Sidebar density"
                             value={p.density ?? 'comfortable'}
                             options={[['comfortable', 'Comfortable'], ['compact', 'Compact']]}
                             onChange={(v) => setPrefs({ density: v })}
+                        />
+                    </Row>
+                    <Row
+                        title="Motion"
+                        desc="Animations as messages come in, panels open and cards expand. System follows your OS’s reduce-motion setting; spinners always turn."
+                    >
+                        <Seg
+                            label="Motion"
+                            value={p.motion ?? 'system'}
+                            options={[['system', 'System'], ['reduce', 'Reduce'], ['full', 'Full']]}
+                            onChange={(v) => setPrefs({ motion: v })}
                         />
                     </Row>
                 </Card>

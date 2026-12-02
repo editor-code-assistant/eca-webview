@@ -54,6 +54,12 @@ export interface DesktopPrefs {
     deleteMode?: 'undo' | 'confirm';
     /** What Enter does while ECA works (Ctrl/⌘+Enter does the other). Unset = steer. */
     enterWhileWorking?: 'steer' | 'queue';
+    /** How files named in the chat open (Ctrl/⌘+click, "Open"). Unset = the system's default app. */
+    openFilesWith?: 'system' | 'vscode' | 'cursor' | 'zed' | 'custom';
+    /** The command of `openFilesWith: 'custom'` ({file}, {line}). */
+    openFilesCommand?: string;
+    /** Animations. Unset = follow the system's reduced motion. */
+    motion?: 'system' | 'reduce' | 'full';
     serverBinaryPath?: string;
     resolveShellEnv?: boolean;
     shellEnvResolutionTimeoutMs?: number;
@@ -246,7 +252,7 @@ export function shellConfirm(opts: ShellConfirmOptions): Promise<'ok' | 'cancel'
 }
 
 /** Subscribe to a shell → webview event; returns the unsubscribe function. */
-export function onShellEvent<T>(name: 'eca-desktop:state' | 'eca-desktop:rename-top', handler: (detail: T) => void): () => void {
+export function onShellEvent<T>(name: 'eca-desktop:state' | 'eca-desktop:rename-top' | 'eca-desktop:load-all-history', handler: (detail: T) => void): () => void {
     const listener = (ev: Event) => handler((ev as CustomEvent<T>).detail);
     window.addEventListener(name, listener);
     return () => window.removeEventListener(name, listener);

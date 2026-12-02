@@ -3,8 +3,11 @@ import { ErrorBoundary } from 'react-error-boundary';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { webviewSend } from '../../hooks';
+import { parseFileRef } from '../../desktop/files';
+import { isDesktop } from '../../desktop/link';
 import { MarkdownErrorFallback, captureComponentStack } from '../components/ErrorFallback';
 import { CodeBlock } from './CodeBlock';
+import { InlineFileCode, MarkdownFileLink } from './desktop/FileLink';
 
 interface Props {
     content?: string,
@@ -29,6 +32,7 @@ function markdownListClassName(className?: string) {
  * thread and starving user input (the Stop button, eca-webview issue #18).
  */
 const MarkdownRenderer = memo(function MarkdownRenderer({ content, codeClassName }: Props) {
+    const desktop = isDesktop();
     const handleLinkClick = (e: React.MouseEvent<HTMLAnchorElement>, href: string | undefined) => {
         e.preventDefault();
         // Only http(s) goes to the OS browser; anything else (file://,
@@ -54,8 +58,13 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ content, codeClassName
                         return <CodeBlock code={String(children).replace(/\n$/, '')} language={match?.[1]} />;
                     }
 
+                    const inlineClass = `inline-code ${className ?? ''} ${codeClassName ?? ''}`;
+                    // Desktop: `src/server.ts:27` that is a workspace file is a link.
+                    if (desktop && typeof children === 'string' && parseFileRef(children)) {
+                        return <InlineFileCode text={children} className={inlineClass}>{children}</InlineFileCode>;
+                    }
                     return (
-                        <code {...rest} className={`inline-code ${className ?? ''} ${codeClassName ?? ''}`}>
+                        <code {...rest} className={inlineClass}>
                             {children}
                         </code>
                     );
@@ -67,6 +76,10 @@ const MarkdownRenderer = memo(function MarkdownRenderer({ content, codeClassName
                 },
                 a(props) {
                     const { href, children, ...rest } = props;
+                    // Desktop: a link to a local path previews the file.
+                    if (desktop && href && !/^(?:https?:|mailto:|#)/i.test(href)) {
+                        return <MarkdownFileLink href={href}>{children}</MarkdownFileLink>;
+                    }
                     return (
                         <a
                             {...rest}

@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { webviewSend } from '../../hooks';
-import { LoginAction, ProviderAuthStatus, ProviderStatus } from '../../protocol';
+import { LoginAction, ProviderAuthStatus, ProviderModel, ProviderStatus } from '../../protocol';
 import { State, useEcaDispatch } from '../../redux/store';
 import { listProviders, loginProvider, loginProviderInput, logoutProvider } from '../../redux/thunks/providers';
 import { QuotaWindows } from '../components/QuotaWindows';
@@ -27,7 +27,35 @@ function authStatusClass(status: ProviderAuthStatus): string {
         case 'unauthenticated':
         case 'not-running':
             return 'unauthenticated';
+        default:
+            return 'unauthenticated';
     }
+}
+
+/**
+ * A provider as a server may send it — older and newer ones leave fields
+ * out (no models, no auth, a quota without windows…): one missing field
+ * used to take the whole Settings page down.
+ */
+function normalizeProvider(p: ProviderStatus): ProviderStatus {
+    const auth: ProviderStatus['auth'] = p.auth && typeof p.auth === 'object' && typeof p.auth.status === 'string'
+        ? p.auth
+        : { ...(p.auth ?? {}), status: 'unauthenticated' };
+    const models = Array.isArray(p.models)
+        ? p.models
+            .filter((m) => m && typeof m === 'object')
+            .map((m) => ({
+                ...m,
+                id: String(m.id ?? '?'),
+                // What the server leaves out it can't do.
+                capabilities: { reason: false, vision: false, tools: false, webSearch: false, ...(m.capabilities as Partial<ProviderModel['capabilities']> | undefined) },
+            }))
+        : [];
+    const quota = p.quota && Array.isArray(p.quota.windows)
+        ? { ...p.quota, windows: p.quota.windows.filter((w) => w && typeof w === 'object') }
+        : undefined;
+    const login = p.login && Array.isArray(p.login.methods) ? p.login : undefined;
+    return { ...p, id: String(p.id ?? ''), auth, models, quota, login };
 }
 
 function formatExpiry(expiresAt: number): string {
@@ -181,7 +209,7 @@ function ProviderCard({ provider }: { provider: ProviderStatus }) {
                     <span className={`status-dot ${authStatusClass(auth.status)}`}></span>
                     <span className="provider-name">{provider.label || provider.id}</span>
                     <span className={`auth-status ${authStatusClass(auth.status)}`}>
-                        {authStatusLabel[auth.status]}
+                        {authStatusLabel[auth.status] ?? auth.status}
                     </span>
                 </div>
                 <div className="provider-actions">
@@ -238,7 +266,8 @@ function ProviderCard({ provider }: { provider: ProviderStatus }) {
 
 export function ProvidersTab() {
     const dispatch = useEcaDispatch();
-    const providers = useSelector((state: State) => state.providers.providers);
+    const raw = useSelector((state: State) => state.providers.providers);
+    const providers = useMemo(() => (Array.isArray(raw) ? raw : []).filter((p) => p && typeof p === 'object').map(normalizeProvider), [raw]);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {

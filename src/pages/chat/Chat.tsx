@@ -6,6 +6,7 @@ import { State } from "../../redux/store";
 import { useStickyString } from "../../hooks";
 import './Chat.scss';
 import { ChatHeader } from "./ChatHeader";
+import { ChatAnnouncer } from './ChatAnnouncer';
 import { ChatMessages } from './ChatMessages';
 import { ChatPrompt } from "./ChatPrompt";
 import { ChatSubHeader } from './ChatSubHeader';
@@ -204,6 +205,7 @@ export function Chat() {
                 </div>
             )}
 
+            <ChatAnnouncer chatId={currentChatId} />
             <ChatMessages chatId={currentChatId}>
                 {(running || isWeb) && resuming && (
                     <motion.div

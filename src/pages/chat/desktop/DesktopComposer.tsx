@@ -372,7 +372,7 @@ export function DesktopDockNote() {
             <div className="d-dock-note">
                 <DesktopIcon name="moon" size={14} />
                 <span>{ws.name} is sleeping — sending a message wakes it up.</span>
-                <a onClick={() => desktopAction('wake', { workspaceId: ws.id })}>Wake now</a>
+                <button type="button" className="d-link" onClick={() => desktopAction('wake', { workspaceId: ws.id })}>Wake now</button>
             </div>
         );
     }
@@ -390,9 +390,9 @@ export function DesktopDockNote() {
         <div className="d-dock-note failed">
             <DesktopIcon name="alertCircle" size={14} />
             <span>The server for {ws.name} failed —</span>
-            <a onClick={() => desktopAction('retry', { workspaceId: ws.id })}>Retry</a>
+            <button type="button" className="d-link" onClick={() => desktopAction('retry', { workspaceId: ws.id })}>Retry</button>
             <span>·</span>
-            <a onClick={() => desktopAction('logs')}>Logs</a>
+            <button type="button" className="d-link" onClick={() => desktopAction('logs')}>Logs</button>
         </div>
     );
 }

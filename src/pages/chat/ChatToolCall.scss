@@ -1,5 +1,52 @@
 @use '../components/diff';
 
+// Desktop: tool calls are rows across the column whose stats, time and
+// status line up from one row to the next; a file change names its file
+// relative to the workspace (click previews it).
+:root[data-editor="desktop"] .tool-call-card {
+    width: 100%;
+
+    > .tool-call-card-header {
+        .spacing { order: 1; }
+        .file-change-lines-added,
+        .file-change-lines-removed,
+        .d-show-in-panel { order: 2; }
+        > .time {
+            order: 3;
+            min-width: 3.4em;
+            text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        .tool-call-status {
+            order: 4;
+            width: 1.1em;
+            text-align: center;
+        }
+    }
+
+    .d-tool-verb {
+        flex-shrink: 0;
+        color: var(--d-fg-muted);
+    }
+
+    .d-file-change-name {
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: none;
+        font: inherit;
+        color: var(--d-fg);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        cursor: pointer;
+        text-align: left;
+
+        .dir { color: var(--d-fg-subtle); }
+        &:hover .nm, &:focus-visible .nm { text-decoration: underline; }
+    }
+}
+
 .tool-call-card {
     border-left: 2px solid var(--eca-base-border);
     border-radius: 0 0.3em 0.3em 0;

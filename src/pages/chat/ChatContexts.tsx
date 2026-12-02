@@ -160,6 +160,24 @@ export const ChatContexts = memo(({ chatId, enabled, onCommands }: Props) => {
         dispatch(removeContext(context));
     }
 
+    // A chip has the keyboard's focus: Delete or Backspace takes it out,
+    // focus going to the next chip (or the previous one, or the prompt).
+    const onChipKey = (e: React.KeyboardEvent<HTMLElement>, context: ChatPreContext) => {
+        if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+        e.preventDefault();
+        const list = e.currentTarget.closest('.contexts');
+        const chipsOf = () => Array.from(list?.querySelectorAll<HTMLElement>('.added-context') ?? []);
+        const at = chipsOf().indexOf(e.currentTarget);
+        onContextRemoved(context);
+        // The chips that follow move up a place (the next one is now at `at`).
+        requestAnimationFrame(() => {
+            const left = chipsOf();
+            const next = left[Math.min(at, left.length - 1)];
+            if (next) next.focus();
+            else document.querySelector<HTMLTextAreaElement>('#root .prompt-area .field')?.focus();
+        });
+    }
+
     // A `cursor` context is meaningless without a live cursor focus
     // (hosts without an editor — e.g. eca-desktop / web — never send
     // one). It is already dropped at prompt-send time by
@@ -249,16 +267,18 @@ export const ChatContexts = memo(({ chatId, enabled, onCommands }: Props) => {
                     // desktop a click shows it (with Paste inline instead).
                     return (
                         <span key={index} className="text-context-wrap">
-                            <span
+                            <button
+                                type="button"
                                 className="added-context text-context"
-                                role="button"
-                                title={desktop ? 'See it' : 'Remove'}
+                                title={desktop ? 'See it (Delete removes it)' : 'Remove'}
+                                aria-expanded={desktop ? previewAt === index : undefined}
                                 onClick={() => (desktop ? setPreviewAt(previewAt === index ? null : index) : onContextRemoved(context))}
+                                onKeyDown={(e) => onChipKey(e, context)}
                             >
                                 {contextIcon(context)}
                                 {context.label}
                                 <span className="sub">{textStats(context.content).split(' · ')[0]}</span>
-                            </span>
+                            </button>
                             {desktop && previewAt === index && (
                                 <span className="text-preview" role="dialog" aria-label={context.label}>
                                     <span className="tp-head">
@@ -285,24 +305,33 @@ export const ChatContexts = memo(({ chatId, enabled, onCommands }: Props) => {
                 const preview = context.type === 'file' ? getImagePreview(context.path) : undefined;
                 if (preview) {
                     return (
-                        <span
+                        <button
+                            type="button"
                             onClick={() => onContextRemoved(context)}
+                            onKeyDown={(e) => onChipKey(e, context)}
                             key={index}
                             className="added-context image-context"
                             title={contextLabel(context, cursorFocus)}
-                            role="button"
                             aria-label={`Remove image ${contextLabel(context, cursorFocus)}`}
                         >
-                            <img src={preview} alt={contextLabel(context, cursorFocus)} />
-                            <i className="remove-overlay codicon codicon-close" />
-                        </span>
+                            <img src={preview} alt="" />
+                            <i className="remove-overlay codicon codicon-close" aria-hidden="true" />
+                        </button>
                     );
                 }
                 return (
-                    <span onClick={() => onContextRemoved(context)} key={index} className="added-context">
+                    <button
+                        type="button"
+                        onClick={() => onContextRemoved(context)}
+                        onKeyDown={(e) => onChipKey(e, context)}
+                        key={index}
+                        className="added-context"
+                        aria-label={`Remove ${contextLabel(context, cursorFocus)}`}
+                        title="Remove"
+                    >
                         {contextIcon(context)}
                         {contextLabel(context, cursorFocus)}
-                    </span>
+                    </button>
                 );
             })}
             {desktop && onCommands && (

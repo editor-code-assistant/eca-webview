@@ -1,0 +1,63 @@
+// A path in an answer that is a file of the workspace (FileLink).
+a.d-flink {
+    color: var(--d-accent);
+    text-decoration: none;
+    border-bottom: 1px solid var(--d-accent-line);
+    cursor: pointer;
+    border-radius: 2px;
+
+    &:hover { background: var(--d-accent-soft); }
+
+    // Written as inline code: keeps the code look, dashed underline.
+    &.d-flink-code {
+        border-bottom-style: dashed;
+        border-radius: 4px 4px 0 0;
+    }
+}
+
+.d-file-card {
+    position: fixed;
+    z-index: 60;
+    width: 350px;
+    padding: 9px 11px;
+    border-radius: 10px;
+    background: var(--d-bg-panel);
+    box-shadow: var(--sh-shadow, 0 16px 48px rgba(0, 0, 0, 0.5));
+    border: 1px solid var(--d-border);
+    font-size: 12.5px;
+    color: var(--d-fg);
+    pointer-events: none;
+
+    .fc-path {
+        font-family: var(--d-font-mono);
+        font-size: 12px;
+        word-break: break-all;
+        .dir { color: var(--d-fg-subtle); }
+    }
+    .fc-peek {
+        margin: 7px 0 0;
+        padding: 5px 8px;
+        border-radius: 6px;
+        background: var(--d-code-bg);
+        color: var(--d-fg-muted);
+        font: 11.5px/1.55 var(--d-font-mono);
+        white-space: pre;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .fc-keys {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        margin-top: 7px;
+        color: var(--d-fg-muted);
+
+        kbd {
+            font: 10.5px/1 inherit;
+            padding: 2px 5px;
+            border-radius: 4px;
+            border: 1px solid var(--d-border-strong);
+            color: var(--d-fg);
+        }
+    }
+}

@@ -6,6 +6,7 @@ import { DesktopIcon, DesktopIconName } from '../../../desktop/DesktopIcon';
 import { keyLabel } from '../../../desktop/link';
 import { selectJobs } from '../../../redux/slices/jobs';
 import {
+    closeFilePreview,
     selectCurrentWorkspace,
     selectDesktop,
     selectSidePanelFile,
@@ -16,10 +17,11 @@ import {
     SidePanelTab,
 } from '../../../redux/slices/desktop';
 import { asideApprovals, DesktopAside } from './DesktopAside';
+import { DesktopFileView } from './DesktopFileView';
 import { State, useEcaDispatch } from '../../../redux/store';
 import { sendPromptToCurrentChat, toolCallApprove, toolCallReject } from '../../../redux/thunks/chat';
 import { editorOpenFile } from '../../../redux/thunks/editor';
-import { formatNumber } from '../../../util';
+import { formatNumber, pathBasename } from '../../../util';
 import { DesktopDiff } from './DesktopDiff';
 import {
     collectFileChanges,
@@ -435,6 +437,19 @@ export function DesktopSidePanel({ chatId, kind, width, onClose, onResizeStart, 
                             {t.badge && <span className={`badge${t.attention ? ' attention' : ''}${t.minor ? ' minor' : ''}`}>{t.badge}</span>}
                         </button>
                     ))}
+                    {/* A file clicked in the chat: its own tab (closed from its view), the first to shrink. */}
+                    {ui.file && (
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={ui.tab === 'file'}
+                            className={`d-sp-tab d-sp-tab-file${ui.tab === 'file' ? ' on' : ''}`}
+                            title={ui.file.path}
+                            onClick={() => dispatch(setSidePanelTab('file'))}
+                        >
+                            <DesktopIcon name="file" size={12} /><span className="nm">{pathBasename(ui.file.path)}</span>
+                        </button>
+                    )}
                 </div>
                 <span className="d-sp-tools">
                     {kind === 'docked' && (
@@ -464,6 +479,7 @@ export function DesktopSidePanel({ chatId, kind, width, onClose, onResizeStart, 
                 {ui.tab === 'tasks' && <TasksTab chatId={chatId} />}
                 {ui.tab === 'context' && <ContextTab chatId={chatId} />}
                 {ui.tab === 'aside' && <DesktopAside chatId={chatId} />}
+                {ui.tab === 'file' && ui.file && <DesktopFileView chatId={chatId} file={ui.file} onClose={() => dispatch(closeFilePreview())} />}
             </div>
         </aside>
     );

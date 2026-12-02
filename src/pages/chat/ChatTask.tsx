@@ -6,6 +6,7 @@ import { Task } from '../../protocol';
 import { useBackgroundCollapse } from '../../hooks';
 import { isDesktop } from '../../desktop/link';
 import './ChatTask.scss';
+import { CardToggle } from './CardToggle';
 
 interface Props {
     chatId: string;
@@ -59,11 +60,7 @@ export function ChatTask({ chatId }: Props) {
     return (
         <div className="chat-task" ref={cardRef} data-collapsible onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
             <div className="chat-task-header" data-collapsible-header onClick={toggle}>
-                <motion.i
-                    className="codicon codicon-chevron-right chat-task-chevron"
-                    animate={{ rotate: expanded ? 90 : 0 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                />
+                <CardToggle open={expanded} label="Tasks" className="chat-task-chevron" />
                 {taskLoading ? (
                     <span className="chat-task-loading">Creating tasks…</span>
                 ) : (

@@ -5,6 +5,7 @@
 
     %context-label {
         opacity: 0.8;
+        font-family: inherit;
         font-size: 0.9em;
         color: var(--eca-input-fg);
         border-radius: 0.3em;
@@ -81,7 +82,9 @@
     .added-context {
         @extend %context-label;
 
-        &:hover {
+        // The icon turns into the remove cross (pointer or keyboard).
+        &:hover,
+        &:focus-visible {
             .context-icon {
                 &:before {
                     font-family: var(--eca-icon-font-family);
@@ -131,7 +134,8 @@
         gap: 0.2em;
 
         .sub { opacity: 0.6; margin-left: 0.3em; }
-        &:hover .context-icon:before { content: "\eb26"; } // keep the note icon (click previews)
+        &:hover .context-icon:before,
+        &:focus-visible .context-icon:before { content: "\eb26"; } // keep the note icon (click previews)
     }
     .text-preview {
         position: absolute;

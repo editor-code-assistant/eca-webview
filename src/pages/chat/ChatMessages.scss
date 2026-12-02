@@ -78,6 +78,97 @@
     margin-top: -0.3em;
 }
 
+// The top of a long chat's loaded messages (hosts that page chats): older
+// ones load as the reader nears it; a button, a skeleton while a page
+// comes, then "Start of the chat".
+.history-edge {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0.5em 0 0.2em;
+
+    .history-load {
+        border: 1px solid var(--eca-base-border, #444);
+        background: transparent;
+        color: var(--eca-fg, #ccc);
+        opacity: 0.8;
+        font: inherit;
+        font-size: 0.85em;
+        padding: 0.3em 0.9em;
+        border-radius: 999px;
+        cursor: pointer;
+
+        &:hover { opacity: 1; background: var(--eca-base-hover, rgba(127, 127, 127, 0.12)); }
+    }
+
+    &.start {
+        align-items: center;
+        gap: 0.8em;
+        color: var(--eca-fg, #ccc);
+        opacity: 0.55;
+        font-size: 0.8em;
+        letter-spacing: 0.02em;
+
+        &::before,
+        &::after {
+            content: '';
+            flex: 1;
+            border-top: 1px solid var(--eca-base-border, #444);
+        }
+    }
+}
+
+// A page on its way: a few grey lines where its messages will be.
+.history-skeleton {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55em;
+
+    span {
+        display: block;
+        height: 0.8em;
+        border-radius: 4px;
+        background: linear-gradient(90deg,
+            color-mix(in srgb, var(--eca-fg, #ccc) 7%, transparent) 0%,
+            color-mix(in srgb, var(--eca-fg, #ccc) 14%, transparent) 50%,
+            color-mix(in srgb, var(--eca-fg, #ccc) 7%, transparent) 100%);
+        background-size: 200% 100%;
+        animation: history-shimmer 1.4s ease-in-out infinite;
+
+        &:nth-child(1) { width: 62%; }
+        &:nth-child(2) { width: 88%; }
+        &:nth-child(3) { width: 45%; }
+    }
+}
+
+@keyframes history-shimmer {
+    from { background-position: 100% 0; }
+    to { background-position: -100% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .history-skeleton span { animation: none; }
+}
+
+:root[data-editor="desktop"] .history-edge {
+    .history-load {
+        border-color: var(--d-border-strong);
+        color: var(--d-fg-muted);
+        opacity: 1;
+
+        &:hover { color: var(--d-fg); background: var(--d-bg-hover); }
+    }
+
+    &.start {
+        color: var(--d-fg-subtle);
+        opacity: 1;
+
+        &::before,
+        &::after { border-top-color: var(--d-border); }
+    }
+}
+
 // Floating "scroll to latest" pill, shown only when the user has scrolled
 // away from the bottom (see `useAutoScroll` in ChatMessages.tsx). Clicking
 // it scrolls to the bottom and re-arms the auto-stick-to-bottom behavior

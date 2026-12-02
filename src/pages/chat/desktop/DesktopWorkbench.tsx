@@ -2,7 +2,7 @@ import { ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, us
 import { useSelector } from 'react-redux';
 import { useWebviewListener } from '../../../hooks';
 import { desktopAction } from '../../../desktop/link';
-import { selectDesktop, selectSidePanelFile, selectSidePanelUi, setSidePanelTab, setSidePanelWide, SidePanelTab } from '../../../redux/slices/desktop';
+import { selectDesktop, selectSidePanelFile, selectSidePanelUi, setSidePanelTab, setSidePanelWide, showFilePreview, SidePanelTab } from '../../../redux/slices/desktop';
 import { useEcaDispatch } from '../../../redux/store';
 import { DesktopSidePanel } from './DesktopSidePanel';
 import { SidePanelMode, sidePanelLayout, sidePanelMaxWidth, SIDE_PANEL_MIN_WIDTH } from './workbench';
@@ -84,6 +84,11 @@ export function DesktopWorkbench({ chatId, hasContent, children }: Props) {
         openTab('changes');
     }, [dispatch, openTab]);
 
+    const previewFile = useCallback((path: string, line?: number) => {
+        dispatch(showFilePreview({ path, line }));
+        if (layout.kind === 'none') setMode('open');
+    }, [dispatch, layout.kind, setMode]);
+
     // View › Toggle Side Panel (Ctrl/Cmd+Alt+B) and the shell's palette.
     useWebviewListener('desktop/toggleSidePanel', () => {
         if (hasContent) toggle();
@@ -129,8 +134,8 @@ export function DesktopWorkbench({ chatId, hasContent, children }: Props) {
     };
 
     const api = useMemo<WorkbenchApi>(
-        () => ({ available: hasContent, kind: layout.kind, toggle, openTab, showFile }),
-        [hasContent, layout.kind, toggle, openTab, showFile],
+        () => ({ available: hasContent, kind: layout.kind, toggle, openTab, showFile, previewFile }),
+        [hasContent, layout.kind, toggle, openTab, showFile, previewFile],
     );
 
     return (

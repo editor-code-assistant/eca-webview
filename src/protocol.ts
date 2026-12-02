@@ -609,6 +609,31 @@ interface ChatFlagContent {
     type: 'flag';
     text: string;
     contentId: string;
+    /**
+     * The message the flag goes after, for a flag just added (hosts with
+     * `incrementalUpdates`); without it the flag comes where it arrives.
+     */
+    afterContentId?: string;
+}
+
+/**
+ * Where the loaded part of a long chat sits in its whole history: older
+ * messages are paged with `chat/history` `before: beforeCursor` (null at
+ * the start of the chat). Hosts with `incrementalUpdates` only.
+ */
+export interface ChatHistoryMeta {
+    total: number;
+    returned: number;
+    beforeCursor: string | null;
+    afterCursor: string | null;
+    compactionCursor: string | null;
+}
+
+/** A rollback done in place: drop `contentId` and all after it, or all after `afterContentId`. */
+export interface ChatTruncatedParams {
+    chatId: string;
+    contentId?: string;
+    afterContentId?: string;
 }
 
 export interface ChatQueryContextParams {

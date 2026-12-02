@@ -23,6 +23,13 @@ import { DesktopQueueTray } from "./desktop/DesktopQueueTray";
 import { useDictation } from "../../dictation/useDictation";
 import { DictationButton, DictationNote } from "../../dictation/DictationButton";
 
+/** The biggest pasted image attached (the desktop host refuses bigger ones too). */
+const MAX_PASTED_IMAGE_BYTES = 20 * 1_048_576;
+
+function formatMB(bytes: number): string {
+    return `${(bytes / 1_048_576).toFixed(bytes >= 10 * 1_048_576 ? 0 : 1)} MB`;
+}
+
 interface ChatPromptProps {
     enabled: boolean,
     chatId: string,
@@ -450,7 +457,19 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     }
 
     // A pasted image: saved to a temp file, attached with a thumbnail.
+    // One too big to attach (or that couldn't be saved) is said, not dropped.
     const attachPastedImage = useCallback((file: File, mimeType: string) => {
+        const refuse = (size: number) => {
+            console.warn(`Pasted image too large to attach: ${size} bytes`);
+            desktopAction('toast', {
+                kind: 'danger', icon: 'alertCircle', title: 'Image not attached',
+                text: `It’s ${formatMB(size)}; images up to ${formatMB(MAX_PASTED_IMAGE_BYTES)} can be attached.`, timeout: 7000,
+            });
+        };
+        if (file.size > MAX_PASTED_IMAGE_BYTES) {
+            refuse(file.size);
+            return;
+        }
         const reader = new FileReader();
         reader.onload = async () => {
             const dataUri = reader.result as string;
@@ -461,6 +480,14 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                     base64Data,
                     mimeType,
                 });
+                if (result?.error === 'too-large') {
+                    refuse(typeof result.size === 'number' ? result.size : file.size);
+                    return;
+                }
+                if (result?.error) {
+                    desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Image not attached', text: 'It couldn’t be saved for the chat.', timeout: 7000 });
+                    return;
+                }
                 if (result?.path) {
                     // Keep the bytes we already have so the context
                     // chip can render an instant thumbnail preview
@@ -713,7 +740,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                         <p>{currentProgress}</p>
                         <SyncLoader className="spinner" size={2} />
                         <div className="divider"></div>
-                        <span onClick={onStop} className="stop">Stop</span>
+                        <button type="button" onClick={onStop} className="stop">Stop</button>
                     </motion.div>
                 )}
                 {showResumeHint && (

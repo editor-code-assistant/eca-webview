@@ -117,6 +117,8 @@
     .d-sp-tab .badge.minor { display: none; }
     // Something waits for an approval: the other tabs' counts give way.
     .d-sp-tabs:has(.badge.attention) .d-sp-tab:not(.on) .badge:not(.attention) { display: none; }
+    // So do they for a file's tab.
+    .d-sp-tabs:has(.d-sp-tab-file) .d-sp-tab:not(.on) .badge:not(.attention) { display: none; }
 }
 @container d-sp-head (max-width: 359px) {
     .d-sp-tab { padding: 0 6px; }
@@ -124,6 +126,18 @@
 }
 @container d-sp-head (max-width: 339px) {
     .d-sp-tab .badge:not(.attention) { display: none; }
+}
+
+// The File tab (a file clicked in the chat): the one that gives way when
+// the tabs don't fit, its name shortening first.
+.d-sp-tab.d-sp-tab-file {
+    flex-shrink: 1;
+    min-width: 30px;
+    max-width: 170px;
+    gap: 5px;
+
+    .d-icon { flex-shrink: 0; opacity: 0.7; }
+    .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 
 .d-sp-tools { margin-left: auto; display: flex; align-items: center; gap: 2px; padding-left: 4px; }

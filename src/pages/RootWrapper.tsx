@@ -1,19 +1,19 @@
 import { useEffect } from "react";
 import { useSelector } from "react-redux";
 import { Outlet, useNavigate } from "react-router-dom";
-import { DesktopState, isDesktop, onShellEvent, requestDesktopState } from "../desktop/link";
+import { DesktopState, desktopAction, isDesktop, onShellEvent, requestDesktopState } from "../desktop/link";
 import { setDesktopState } from "../redux/slices/desktop";
 import { respondRequest as respondWebviewRequest, useKeyPressedListener, useWebviewListener, webviewSend } from "../hooks";
 import { getLocalStorage, setLocalStorage } from "../localStorage";
-import { AskQuestionData, ChatClearedParams, ChatContentReceivedParams, ChatContext, ChatQueryCommandsResponse, ChatQueryContextResponse, ChatQueryFilesResponse, EditorCapabilities, JobsUpdatedParams, ProviderStatus, ToolServerRemovedParams, ToolServerUpdatedParams, WorkspaceFolder } from "../protocol";
-import { addContentReceived, applyConfigToChat, batchContentReceived, addContext, chatOpened, cleared, clearChat, newChat, resetChat, resetChats, selectChat, setCommands, setContexts, setFiles, setPendingQuestion, } from "../redux/slices/chat";
+import { AskQuestionData, ChatClearedParams, ChatContentReceivedParams, ChatContext, ChatHistoryMeta, ChatQueryCommandsResponse, ChatQueryContextResponse, ChatQueryFilesResponse, ChatTruncatedParams, EditorCapabilities, JobsUpdatedParams, ProviderStatus, ToolServerRemovedParams, ToolServerUpdatedParams, WorkspaceFolder } from "../protocol";
+import { addContentReceived, applyConfigToChat, batchContentReceived, addContext, chatOpened, cleared, clearChat, newChat, resetChat, resetChats, selectChat, setCommands, setContexts, setFiles, setHistoryMeta, setPendingQuestion, } from "../redux/slices/chat";
 import { setJobs } from "../redux/slices/jobs";
 import { LogEntry, appendLogEntry, setLogEntries } from "../redux/slices/logs";
 import { removeMcpServer, setMcpServers } from "../redux/slices/mcp";
 import { updateProvider } from "../redux/slices/providers";
 import { InitProgressTask, ServerStatus, setConfig, setEditorCapabilities, setTrust, setWorkspaceFolders, upsertProgress } from "../redux/slices/server";
 import { State, useEcaDispatch } from "../redux/store";
-import { sendPromptToCurrentChat, stopPrompt } from "../redux/thunks/chat";
+import { applyTruncation, sendPromptToCurrentChat, stopPrompt } from "../redux/thunks/chat";
 import { focusChanged } from "../redux/thunks/editor";
 import { statusChanged } from "../redux/thunks/server";
 
@@ -122,7 +122,7 @@ const RootWrapper = () => {
         dispatch(resetChat(chatId));
     });
 
-    useWebviewListener('chat/opened', (data: { chatId: string; title?: string }) => {
+    useWebviewListener('chat/opened', (data: { chatId: string; title?: string; history?: ChatHistoryMeta }) => {
         dispatch(chatOpened(data));
     });
 
@@ -178,6 +178,22 @@ const RootWrapper = () => {
     // Desktop "+ Add context › … from your computer": the picked paths.
     useWebviewListener('editor/pickPaths', (data: any) => {
         if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+    // Desktop: files the chat names (links, the side panel's File tab).
+    useWebviewListener('editor/statPaths', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+    useWebviewListener('editor/readFile', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+    useWebviewListener('editor/openFileFailed', (data: { path?: unknown; reason?: unknown; message?: unknown }) => {
+        if (!isDesktop()) return;
+        const name = typeof data?.path === 'string' ? data.path : 'That file';
+        if (data?.reason === 'outside') {
+            desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Not opened: outside the workspace', text: `${name} isn’t in this chat’s workspace, so ECA doesn’t open it.`, timeout: 6000 });
+        } else {
+            desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Couldn’t open the file', text: typeof data?.message === 'string' ? data.message : name, timeout: 7000 });
+        }
     });
 
     useWebviewListener('config/updated', (config: { [key: string]: any }) => {
@@ -245,6 +261,20 @@ const RootWrapper = () => {
         respondWebviewRequest(data.requestId, data);
     });
 
+    // Long chats (hosts with `incrementalUpdates`): where the loaded
+    // messages sit in the history, its older pages, rollbacks in place.
+    useWebviewListener('chat/historyMeta', (data: { chatId: string; meta: ChatHistoryMeta }) => {
+        if (data?.chatId && data.meta) dispatch(setHistoryMeta(data));
+    });
+
+    useWebviewListener('chat/history', (data: any) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
+    });
+
+    useWebviewListener('chat/truncated', (params: ChatTruncatedParams) => {
+        if (params?.chatId) dispatch(applyTruncation(params));
+    });
+
     useWebviewListener('jobs/readOutput', (data: any) => {
         respondWebviewRequest(data.requestId, data);
     });
@@ -285,8 +315,9 @@ const RootWrapper = () => {
         respondWebviewRequest(data.requestId, data);
     });
 
-    useWebviewListener('editor/saveClipboardImage', (data: { requestId: string, path: string }) => {
-        respondWebviewRequest(data.requestId, { path: data.path });
+    // The pasted image's temp file — or why there's none (too big…).
+    useWebviewListener('editor/saveClipboardImage', (data: { requestId: string, path?: string, error?: string, size?: number, max?: number }) => {
+        if (data?.requestId) respondWebviewRequest(data.requestId, data);
     });
 
     useWebviewListener('chat/createNewChat', () => {

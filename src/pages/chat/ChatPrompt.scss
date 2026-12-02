@@ -192,6 +192,12 @@
         }
 
         .stop {
+            // A button (keyboard), looking like the text it was.
+            border: 0;
+            padding: 0;
+            background: none;
+            font: inherit;
+            color: inherit;
             opacity: 0.8;
             cursor: pointer;
             transition: opacity 0.1s;

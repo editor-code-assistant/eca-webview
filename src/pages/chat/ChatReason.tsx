@@ -4,6 +4,7 @@ import './ChatReason.scss';
 import { useBackgroundCollapse } from '../../hooks';
 import { ChatTime } from "./ChatTime";
 import { MarkdownContent } from "./MarkdownContent";
+import { CardToggle } from './CardToggle';
 
 interface Props {
     id: string,
@@ -34,13 +35,7 @@ export const ChatReason = memo(function ChatReason({ status, content, totalTimeM
     return (
         <div className={`reason-card ${isDone ? 'done' : 'active'}`} ref={cardRef} data-collapsible onMouseDown={onMouseDown} onMouseUp={onMouseUp}>
             <div className="reason-card-header" data-collapsible-header onClick={toggleExpanded}>
-                {content && (
-                    <motion.i
-                        className="chevron codicon codicon-chevron-right"
-                        animate={{ rotate: expanded ? 90 : 0 }}
-                        transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                    />
-                )}
+                {content && <CardToggle open={expanded} label={label} />}
                 <i className={`reason-icon codicon ${iconClass}`} />
                 <span className="reason-label">{label}</span>
                 {totalTimeMs && <ChatTime ms={totalTimeMs} />}

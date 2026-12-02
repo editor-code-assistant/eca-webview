@@ -167,8 +167,8 @@
     color: var(--d-fg-muted);
 
     > * { font-size: 12px; }
-    a { color: var(--d-accent); cursor: pointer; white-space: nowrap; }
-    a:hover { text-decoration: underline; }
+    :is(a, .d-link) { color: var(--d-accent); cursor: pointer; white-space: nowrap; }
+    :is(a, .d-link):hover { text-decoration: underline; }
     .sub { color: var(--d-fg-subtle); font-variant-numeric: tabular-nums; }
     &.failed { color: var(--d-danger); }
 }
@@ -206,8 +206,8 @@
     color: var(--d-fg-muted);
 
     .codicon { font-size: 13px !important; }
-    a { color: var(--d-accent); cursor: pointer; white-space: nowrap; }
-    a:hover { text-decoration: underline; }
+    :is(a, .d-link) { color: var(--d-accent); cursor: pointer; white-space: nowrap; }
+    :is(a, .d-link):hover { text-decoration: underline; }
 }
 
 // The prompt grows with its text up to ~40% of the window, then

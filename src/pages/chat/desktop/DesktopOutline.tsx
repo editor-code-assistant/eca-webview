@@ -37,9 +37,13 @@ function messagesScroller(nav: HTMLElement | null): HTMLElement | null {
     return nav?.parentElement?.querySelector<HTMLElement>(':scope > .messages-wrapper > .messages-container') ?? null;
 }
 
-/** Where an entry jumps: its message's row, or the heading / card in it. */
+/**
+ * Where an entry jumps: its message's row, or the heading / card in it.
+ * Rows say their message's index (the list also holds other rows, e.g.
+ * the edge of a long chat's loaded part).
+ */
 function findTarget(scroller: HTMLElement, entry: OutlineEntry): HTMLElement | null {
-    const row = scroller.children[entry.index] as HTMLElement | undefined;
+    const row = scroller.querySelector<HTMLElement>(`:scope > [data-msg-index="${entry.index}"]`);
     if (!row) return null;
     if (entry.kind === 'heading') {
         let skip = entry.occurrence ?? 0;

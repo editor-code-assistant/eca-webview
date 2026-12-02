@@ -94,8 +94,8 @@
 
         &.failed { color: var(--d-danger); }
         &.sleeping { color: var(--d-fg-muted); }
-        a { color: var(--d-accent); cursor: pointer; }
-        a:hover { text-decoration: underline; }
+        :is(a, .d-link) { color: var(--d-accent); cursor: pointer; }
+        :is(a, .d-link):hover { text-decoration: underline; }
     }
 }
 
@@ -147,7 +147,7 @@ html[data-theme="light"] .d-hero-head .d-hero-mark .welcome-logo-icon { opacity:
         color: var(--d-fg-subtle);
         padding: 0 10px 8px;
 
-        a {
+        :is(a, .d-link) {
             display: inline-flex;
             align-items: center;
             gap: 6px;
@@ -159,7 +159,7 @@ html[data-theme="light"] .d-hero-head .d-hero-mark .welcome-logo-icon { opacity:
             color: var(--d-accent);
             cursor: pointer;
         }
-        a:hover { text-decoration: underline; }
+        :is(a, .d-link):hover { text-decoration: underline; }
         kbd {
             font-family: inherit;
             font-size: 10.5px;

@@ -1,0 +1,95 @@
+// The side panel's File tab: a workspace file at the line the chat named.
+.d-fv {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+}
+
+.d-fv-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--d-border);
+    font-size: 12.5px;
+}
+
+.d-fv-path {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--d-font-mono);
+    font-size: 12px;
+    color: var(--d-fg);
+
+    .dir { color: var(--d-fg-subtle); }
+}
+
+.d-fv-open {
+    display: inline-flex;
+    flex: none;
+    border: 1px solid var(--d-border-strong);
+    border-radius: 7px;
+    overflow: hidden;
+
+    button {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        border: 0;
+        background: var(--d-bg-panel);
+        color: var(--d-fg);
+        font: inherit;
+        font-size: 12.5px;
+        padding: 3px 9px;
+        cursor: pointer;
+
+        &:hover { background: var(--d-bg-hover); }
+        & + button { border-left: 1px solid var(--d-border-strong); padding: 3px 5px; }
+    }
+}
+
+.d-fv-meta {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 5px 12px;
+    border-bottom: 1px solid var(--d-border);
+    font-size: 11.5px;
+    color: var(--d-fg-subtle);
+
+    span + span::before {
+        content: '·';
+        margin: 0 6px;
+        color: var(--d-fg-subtle);
+    }
+    .edited { color: var(--d-accent); }
+}
+
+.d-fv-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: var(--d-code-bg);
+
+    // The highlighter's lines: the one the chat named stands out.
+    code { font-family: var(--d-font-mono) !important; }
+    .d-fv-hit {
+        display: block;
+        background: var(--d-accent-soft);
+        box-shadow: inset 2px 0 0 var(--d-accent);
+    }
+}
+
+.d-fv-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 14px;
+    color: var(--d-fg-muted);
+    font-size: 13px;
+}

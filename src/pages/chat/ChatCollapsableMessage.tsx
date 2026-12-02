@@ -2,6 +2,7 @@ import { memo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useBackgroundCollapse } from '../../hooks';
 import './ChatCollapsableMessage.scss';
+import { CardToggle } from './CardToggle';
 
 interface Props {
     className: string,
@@ -23,12 +24,7 @@ export const ChatCollapsableMessage = memo(({ header, content, className, defaul
     return (
         <div ref={cardRef} data-collapsible onMouseDown={onMouseDown} onMouseUp={onMouseUp} className={`collapsable ${open ? 'open' : ''} ${className}`}>
             <div data-collapsible-header onClick={toggleOpen} className="header">
-                <motion.i
-                    className="chrevron codicon codicon-chevron-right"
-                    animate={{ rotate: open ? 90 : 0 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                    onClick={toggleOpen}
-                />
+                <CardToggle open={open} className="chrevron" />
                 {header(toggleOpen)}
             </div>
             <AnimatePresence initial={defaultOpen}>

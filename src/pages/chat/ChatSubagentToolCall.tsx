@@ -15,6 +15,7 @@ import { ChatImage } from './ChatImage';
 import { ChatSources } from './ChatSources';
 import { ChatTime } from './ChatTime';
 import './ChatSubagentToolCall.scss';
+import { CardToggle } from './CardToggle';
 
 interface Props {
     chatId: string;
@@ -237,11 +238,7 @@ function chatSubagentToolCall(props: Props) {
             onMouseUp={onMouseUp}
         >
             <div className="subagent-card-header" data-collapsible-header onClick={toggleExpanded}>
-                <motion.i
-                    className="chevron codicon codicon-chevron-right"
-                    animate={{ rotate: expanded ? 90 : 0 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                />
+                <CardToggle open={expanded} label={description} />
                 <i className="agent-icon codicon codicon-hubot" />
                 <span className="subagent-description">{description}</span>
                 {stepsInfo && <span className="subagent-steps-info">{stepsInfo}</span>}

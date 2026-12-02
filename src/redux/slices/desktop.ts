@@ -1,7 +1,15 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 import type { DesktopChat, DesktopState, DesktopWorkspace } from "../../desktop/link";
 
-export type SidePanelTab = 'changes' | 'tasks' | 'context' | 'aside';
+export type SidePanelTab = 'changes' | 'tasks' | 'context' | 'aside' | 'file';
+
+/** A workspace file shown in the side panel's File tab, at a line. */
+export interface PreviewedFile {
+    path: string;
+    line?: number;
+    /** Bumped on each show, so showing the same line again scrolls to it again. */
+    seq: number;
+}
 
 /**
  * Session state of the chat's side panel (desktop host). Whether it is
@@ -16,6 +24,10 @@ interface SidePanelUi {
     selectedPath: string | null;
     /** Changes of one turn only (its prompt's contentId, from Review); null = the whole chat. */
     changesTurn: string | null;
+    /** The file of the File tab (a path clicked in the chat); null = no File tab. */
+    file: PreviewedFile | null;
+    /** The tab to go back to when the File tab closes. */
+    tabBeforeFile: SidePanelTab;
 }
 
 /**
@@ -32,7 +44,7 @@ interface DesktopSliceState {
 
 const initialState: DesktopSliceState = {
     shell: null,
-    panel: { tab: 'changes', wide: false, selectedPath: null, changesTurn: null },
+    panel: { tab: 'changes', wide: false, selectedPath: null, changesTurn: null, file: null, tabBeforeFile: 'changes' },
     asides: {},
 };
 
@@ -56,6 +68,16 @@ export const desktopSlice = createSlice({
             state.panel.changesTurn = action.payload;
             state.panel.selectedPath = null;
         },
+        /** A file of the chat in the side panel's File tab, at a line. */
+        showFilePreview: (state, action: PayloadAction<{ path: string; line?: number }>) => {
+            if (state.panel.tab !== 'file') state.panel.tabBeforeFile = state.panel.tab;
+            state.panel.file = { path: action.payload.path, line: action.payload.line, seq: (state.panel.file?.seq ?? 0) + 1 };
+            state.panel.tab = 'file';
+        },
+        closeFilePreview: (state) => {
+            state.panel.file = null;
+            if (state.panel.tab === 'file') state.panel.tab = state.panel.tabBeforeFile;
+        },
         /** `null`: the chat's next side question starts a new aside chat. */
         setAsideChat: (state, action: PayloadAction<{ chatId: string; asideChatId: string | null }>) => {
             const { chatId, asideChatId } = action.payload;
@@ -67,6 +89,7 @@ export const desktopSlice = createSlice({
 
 export const {
     setDesktopState, setSidePanelTab, setSidePanelWide, selectSidePanelFile, setChangesTurn, setAsideChat,
+    showFilePreview, closeFilePreview,
 } = desktopSlice.actions;
 
 type WithDesktop = { desktop: DesktopSliceState };

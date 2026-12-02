@@ -4,8 +4,8 @@ import { newChatId } from "../../util";
 import { setAsideChat } from "../slices/desktop";
 import { webviewSend, webviewSendAndGet } from "../../hooks";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
-import { ChatContext, ChatSummary } from "../../protocol";
-import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, dismissPlanReady, endReplay, enqueuePendingPrompt, ensureChat, incRequestId, markPromptSent, markStopRequested, queuedPrompt, removeContexts, removeFlagMessage, removePendingPrompt, rollbackResume, setChatSelection, setPrefillPrompt, setQueuePaused, setResumableChats, setSteerMessage } from "../slices/chat";
+import { ChatContentReceivedParams, ChatContext, ChatHistoryMeta, ChatSummary, ChatTruncatedParams } from "../../protocol";
+import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, dismissPlanReady, endReplay, enqueuePendingPrompt, ensureChat, incRequestId, lastIndexOfMessage, markPromptSent, markStopRequested, prependHistory, queuedPrompt, removeContexts, removeFlagMessage, removePendingPrompt, rollbackResume, setChatSelection, setHistoryLoading, setPrefillPrompt, setQueuePaused, setResumableChats, setSteerMessage, truncateMessages } from "../slices/chat";
 import type { State, ThunkApiType } from "../store";
 
 function refineContext(context: ChatPreContext, cursorFocus?: CursorFocus): ChatContext | null {
@@ -516,6 +516,106 @@ export const askAside = createAsyncThunk<void, { chatId: string, message: string
             if (error) desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Side question failed', text: error, timeout: 7000 });
         } catch {
             // No answer in time: the reply still streams in when it comes.
+        }
+    }
+);
+
+// ── Long chats (hosts with `incrementalUpdates`, see `Chat.history`) ──
+
+/** Messages per page as the reader scrolls up; "Search all" asks for bigger ones. */
+const HISTORY_PAGE = 50;
+const HISTORY_PAGE_ALL = 200;
+
+/**
+ * Open the chat again at its newest messages (the server clears and
+ * replays them): its history changed in a way the loaded part can't
+ * follow — a stale page cursor, a rollback to a message not loaded.
+ */
+export const reopenChat = createAsyncThunk<void, { chatId: string }, ThunkApiType>(
+    "chat/reopen",
+    async ({ chatId }, { dispatch }) => {
+        dispatch(beginReplay({ chatId }));
+        try {
+            await webviewSendAndGet('chat/open', { chatId, limit: HISTORY_PAGE }, 30000);
+        } catch (err) {
+            console.warn('[ECA] Re-opening the chat failed:', err);
+        }
+        setTimeout(() => dispatch(endReplay({ chatId })), REPLAY_WINDOW_MS);
+    }
+);
+
+/**
+ * The page of messages before the loaded ones, put above them. True when
+ * one came in. A stale cursor (the history changed meanwhile) opens the
+ * chat again at its newest messages.
+ */
+export const loadOlderMessages = createAsyncThunk<boolean, { chatId: string, limit?: number }, ThunkApiType>(
+    "chat/loadOlderMessages",
+    async ({ chatId, limit }, { dispatch, getState }) => {
+        const history = getState().chat.chats[chatId]?.history;
+        if (!history?.beforeCursor || history.loading) return false;
+        const cursor = history.beforeCursor;
+        dispatch(setHistoryLoading({ chatId, loading: true, failed: false }));
+        let result: { contents?: ChatContentReceivedParams[], meta?: ChatHistoryMeta, error?: { code?: string, message?: string } } | null;
+        try {
+            result = await webviewSendAndGet('chat/history', { chatId, before: cursor, limit: limit ?? HISTORY_PAGE }, 30000);
+        } catch {
+            result = null;
+        }
+        // Cleared or opened again meanwhile: that page no longer fits.
+        if (getState().chat.chats[chatId]?.history?.beforeCursor !== cursor) return false;
+        if (result?.error?.code === 'cursor_expired') {
+            dispatch(setHistoryLoading({ chatId, loading: false }));
+            await dispatch(reopenChat({ chatId }));
+            return false;
+        }
+        if (!result || result.error || !Array.isArray(result.contents)) {
+            if (result?.error) console.warn('[ECA] Loading older messages failed:', result.error);
+            dispatch(setHistoryLoading({ chatId, loading: false, failed: true }));
+            return false;
+        }
+        dispatch(prependHistory({ chatId, contents: result.contents, meta: result.meta }));
+        return true;
+    }
+);
+
+/** Every older message of the chat, page after page (find's "Search all"). */
+export const loadAllHistory = createAsyncThunk<void, { chatId: string }, ThunkApiType>(
+    "chat/loadAllHistory",
+    async ({ chatId }, { dispatch, getState }) => {
+        const history = () => getState().chat.chats[chatId]?.history;
+        if (!history()?.beforeCursor || history()?.loadingAll) return;
+        dispatch(setHistoryLoading({ chatId, loading: !!history()?.loading, all: true, failed: false }));
+        try {
+            // A page already on its way (scrolling up) comes first.
+            for (let wait = 0; history()?.loading && wait < 300; wait++) {
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            for (let pages = 0; history()?.beforeCursor && pages < 1000; pages++) {
+                const loaded = (await dispatch(loadOlderMessages({ chatId, limit: HISTORY_PAGE_ALL }))).payload;
+                if (!loaded) break;
+            }
+        } finally {
+            dispatch(setHistoryLoading({ chatId, loading: false, all: false }));
+        }
+    }
+);
+
+/**
+ * `chat/truncated` (a rollback done in place): drop the end of the
+ * transcript — or, when the message isn't loaded here, open the chat
+ * again at its newest messages.
+ */
+export const applyTruncation = createAsyncThunk<void, ChatTruncatedParams, ThunkApiType>(
+    "chat/applyTruncation",
+    async (params, { dispatch, getState }) => {
+        const chat = getState().chat.chats[params.chatId];
+        if (!chat) return;
+        const id = params.afterContentId ?? params.contentId;
+        if (id && lastIndexOfMessage(chat.messages, id) >= 0) {
+            dispatch(truncateMessages(params));
+        } else {
+            await dispatch(reopenChat({ chatId: params.chatId }));
         }
     }
 );

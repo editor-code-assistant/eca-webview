@@ -12,10 +12,13 @@ export interface WorkbenchApi {
     kind: SidePanelKind;
     toggle: () => void;
     openTab: (tab: SidePanelTab) => void;
+    /** The file's changes, in the Changes tab. */
     showFile: (path: string) => void;
+    /** The file itself (as it is now), in the File tab, at a line. */
+    previewFile: (path: string, line?: number) => void;
 }
 
-const NOOP: WorkbenchApi = { available: false, kind: 'none', toggle: () => {}, openTab: () => {}, showFile: () => {} };
+const NOOP: WorkbenchApi = { available: false, kind: 'none', toggle: () => {}, openTab: () => {}, showFile: () => {}, previewFile: () => {} };
 
 export const WorkbenchContext = createContext<WorkbenchApi>(NOOP);
 

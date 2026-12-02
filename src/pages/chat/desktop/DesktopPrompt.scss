@@ -13,7 +13,8 @@
     }
 
     &:hover .d-prompt-actions,
-    &:focus-within .d-prompt-actions {
+    &:focus-within .d-prompt-actions,
+    .message-row:focus-visible > & .d-prompt-actions {
         opacity: 1;
     }
 }

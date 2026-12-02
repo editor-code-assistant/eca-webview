@@ -147,6 +147,58 @@
     }
 }
 
+// Keyboard focus is always visible (index.css drops outlines on `:focus`,
+// which mouse clicks also give; `:focus-visible` is the keyboard's).
+// Text fields and selects show it their own way (border + glow).
+[data-editor="desktop"] :focus-visible:not(input, textarea, select, [contenteditable="true"]) {
+    outline: 2px solid var(--d-accent-line);
+    outline-offset: 1px;
+}
+// Areas reached with F6, and messages walked with the arrows: inside.
+[data-editor="desktop"] :is(.messages-container, .message-row):focus-visible {
+    outline-offset: -2px;
+    border-radius: 8px;
+}
+
+// A button that reads as a link (inline actions in notes: Retry, Logs,
+// Wake now…), reachable with Tab, unlike an `<a>` without `href`.
+.d-link {
+    display: inline;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    background: none;
+    font: inherit;
+    color: var(--d-accent);
+    cursor: pointer;
+    border-radius: 3px;
+
+    &:hover { text-decoration: underline; }
+}
+
+// Motion: Settings › Appearance › Motion (System follows the OS). The
+// shell sets `data-motion` on <html> (same document); framer-motion
+// follows through MotionConfig. Spinners keep turning: they tell that
+// something is in progress.
+@mixin d-still {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+}
+html[data-editor="desktop"][data-motion="reduce"] #root :not(.d-spinner, .sh-spinner),
+html[data-editor="desktop"][data-motion="reduce"] #root ::before,
+html[data-editor="desktop"][data-motion="reduce"] #root ::after {
+    @include d-still;
+}
+@media (prefers-reduced-motion: reduce) {
+    html[data-editor="desktop"]:not([data-motion="full"]) #root :not(.d-spinner, .sh-spinner),
+    html[data-editor="desktop"]:not([data-motion="full"]) #root ::before,
+    html[data-editor="desktop"]:not([data-motion="full"]) #root ::after {
+        @include d-still;
+    }
+}
+
 // A shell menu opened from a webview control covers it: don't let that
 // control's (delayed) tooltip pop up over the menu.
 html[data-editor="desktop"]:has(#sh-menus:not(:empty)) .eca-tooltip {

@@ -60,8 +60,8 @@ function WorkspaceStatusLine({ ws }: { ws: DesktopWorkspace }) {
         return (
             <div className="d-hero-status failed">
                 <DesktopIcon name="alertCircle" size={14} />Server failed to start ·
-                <a onClick={() => desktopAction('retry', { workspaceId: ws.id })}>Retry</a>·
-                <a onClick={() => desktopAction('logs')}>Logs</a>
+                <button type="button" className="d-link" onClick={() => desktopAction('retry', { workspaceId: ws.id })}>Retry</button>·
+                <button type="button" className="d-link" onClick={() => desktopAction('logs')}>Logs</button>
             </div>
         );
     }
@@ -156,9 +156,9 @@ export function DesktopHeroExtras({ chatId }: { chatId: string }) {
                 <div className="d-continue">
                     <div className="d-continue-head">
                         Continue in {ws.name}
-                        <a onClick={() => desktopAction('openPalette', { query: `${ws.name} ` })}>
+                        <button type="button" className="d-link" onClick={() => desktopAction('openPalette', { query: `${ws.name} ` })}>
                             All {all.length} chat{all.length > 1 ? 's' : ''} <kbd>{keyLabel('Mod+K', shell?.platform)}</kbd>
-                        </a>
+                        </button>
                     </div>
                     <div className="d-continue-list">
                         {recents.map((c) => <ContinueRow key={c.id} chat={c} />)}

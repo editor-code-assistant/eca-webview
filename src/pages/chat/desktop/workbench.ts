@@ -384,27 +384,30 @@ export function outlineEntries(messages: ChatMessage[]): OutlineEntry[] {
     const turns: Array<{ entry: OutlineEntry; paths: Set<string> }> = [];
     let turn: { entry: OutlineEntry; paths: Set<string> } | null = null;
     messages.forEach((msg, index) => {
+        // Keys follow the message (its uid), not where it sits: older
+        // messages paged in above don't renumber the outline.
+        const id = msg.uid ?? `i${index}`;
         if (msg.type === 'text' && msg.role === 'user') {
             const label = promptLabel(msg.value);
-            if (label) out.push({ key: `p${index}`, kind: 'prompt', label, index });
+            if (label) out.push({ key: `p${id}`, kind: 'prompt', label, index });
             turn = null;
         } else if (msg.type === 'text' && msg.role === 'assistant') {
             const seen = new Map<string, number>();
             cachedHeadings(msg).forEach((label, i) => {
                 const occurrence = seen.get(label) ?? 0;
                 seen.set(label, occurrence + 1);
-                out.push({ key: `h${index}.${i}`, kind: 'heading', label, index, occurrence });
+                out.push({ key: `h${id}.${i}`, kind: 'heading', label, index, occurrence });
             });
         } else if (msg.type === 'flag') {
-            out.push({ key: `f${index}`, kind: 'flag', label: msg.text || 'Flag', index });
+            out.push({ key: `f${id}`, kind: 'flag', label: msg.text || 'Flag', index });
         } else if (msg.type === 'toolCall') {
             const { paths, pending } = toolCallActivity(msg);
             if (pending) {
-                out.push({ key: `a${index}`, kind: 'approval', label: 'Needs your approval', index, toolCallId: msg.id });
+                out.push({ key: `a${id}`, kind: 'approval', label: 'Needs your approval', index, toolCallId: msg.id });
             }
             if (paths.length > 0) {
                 if (!turn) {
-                    turn = { entry: { key: `e${index}`, kind: 'edits', label: '', index, toolCallId: msg.id }, paths: new Set() };
+                    turn = { entry: { key: `e${id}`, kind: 'edits', label: '', index, toolCallId: msg.id }, paths: new Set() };
                     turns.push(turn);
                     out.push(turn.entry);
                 }

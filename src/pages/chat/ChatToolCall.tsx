@@ -18,9 +18,13 @@ import './ChatToolCall.scss';
 import { MarkdownContent } from './MarkdownContent';
 import { approvalKeyBlocked, isDesktop } from '../../desktop/link';
 import { DesktopIcon } from '../../desktop/DesktopIcon';
+import { openInEditor } from '../../desktop/files';
+import { selectCurrentWorkspace, selectDesktop } from '../../redux/slices/desktop';
 import { approvalWhat, DesktopApprovalHead } from './desktop/DesktopApproval';
 import { DesktopDiff } from './desktop/DesktopDiff';
+import { relativeToWorkspace, splitPath } from './desktop/workbench';
 import { useWorkbench } from './desktop/workbenchContext';
+import { CardToggle } from './CardToggle';
 
 interface Props {
     chatId: string,
@@ -76,6 +80,19 @@ function toolCallProgressRatio(progress?: ToolCallProgress): number | null {
     return Math.min(1, Math.max(0, value / total));
 }
 
+/** What a tool call's status icon says, for screen readers. */
+function statusLabel(status: string): string {
+    switch (status) {
+        case 'preparing': return 'Preparing';
+        case 'run': return 'Waiting';
+        case 'running': return 'Running';
+        case 'succeeded': return 'Done';
+        case 'failed': return 'Failed';
+        case 'rejected': return 'Rejected';
+        default: return status;
+    }
+}
+
 function ToolCallCard({ props, iconClass, extraClassName, defaultOpen, headerContent, bodyContent, approvalComp }: {
     props: Props,
     iconClass: string,
@@ -129,11 +146,7 @@ function ToolCallCard({ props, iconClass, extraClassName, defaultOpen, headerCon
         >
             {awaitingApproval && <DesktopApprovalHead what={approvalWhat(props.details, props.origin, props.name)} />}
             <div className="tool-call-card-header" onClick={toggleExpanded} data-collapsible-header>
-                <motion.i
-                    className="chevron codicon codicon-chevron-right"
-                    animate={{ rotate: expanded ? 90 : 0 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 25 }}
-                />
+                <CardToggle open={expanded} label={props.summary || props.name} />
                 {headerContent}
                 {/* The count never shrinks, only the message truncates in narrow panels. */}
                 {progressParts?.count && <span className="tool-call-progress-count">{progressParts.count}</span>}
@@ -143,7 +156,7 @@ function ToolCallCard({ props, iconClass, extraClassName, defaultOpen, headerCon
                     </span>
                 )}
                 <span className="spacing" />
-                <i className={`tool-call-status codicon ${iconClass}`} />
+                <i className={`tool-call-status codicon ${iconClass}`} role="img" aria-label={statusLabel(props.status)} />
                 {progressRatio !== null && (
                     <span className="tool-call-progress-bar" style={{ width: `${progressRatio * 100}%` }} />
                 )}
@@ -192,7 +205,10 @@ function GenericToolCallHeader({ props }: { props: Props }) {
             verb = 'Calling';
     }
 
-    const description = props.summary || `${verb} ${originTxt} tool`;
+    // Desktop: files in the summary relative to the workspace.
+    const workspace = useSelector(selectCurrentWorkspace);
+    const summary = props.summary && isDesktop() ? relativeSummary(props.summary, workspace?.path) : props.summary;
+    const description = summary || `${verb} ${originTxt} tool`;
 
     return (
         <>
@@ -313,8 +329,69 @@ function JsonOutputsBody({ props }: { props: Props }) {
     );
 }
 
+/** Desktop: "Edited", "Writing", "Not edited"… for a file change, from its tool and status. */
+function fileChangeVerb(name: string, status: string): string {
+    const write = /write|create/i.test(name);
+    if (status === 'succeeded') return write ? 'Wrote' : 'Edited';
+    if (status === 'rejected') return write ? 'Not written' : 'Not edited';
+    if (status === 'failed') return write ? 'Couldn’t write' : 'Couldn’t edit';
+    return write ? 'Writing' : 'Editing';
+}
+
+/** The first line a diff changes (in the new file), for "preview at the change". */
+function firstChangedLine(diff: string | undefined): number | undefined {
+    if (!diff) return undefined;
+    const lines = diff.replace(/\r\n/g, '\n').split('\n');
+    const at = lines.findIndex((l) => /^@@ -\d+(?:,\d+)? \+\d+/.test(l));
+    if (at < 0) return undefined;
+    let line = Number(/\+(\d+)/.exec(lines[at])?.[1] ?? 1);
+    for (const l of lines.slice(at + 1)) {
+        if (l.startsWith('+') || l.startsWith('-')) return line;
+        if (l.startsWith('@@')) break;
+        line++;
+    }
+    return undefined;
+}
+
+/** Desktop: a tool summary without the workspace's own path in front of its files. */
+function relativeSummary(text: string, workspacePath: string | undefined): string {
+    if (!workspacePath) return text;
+    const root = workspacePath.replace(/\\/g, '/').replace(/\/+$/, '');
+    const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // "~/dev/app": any absolute path ending with "/dev/app/".
+    const re = root.startsWith('~')
+        ? new RegExp(`\\S*${escaped(root.slice(1))}/`, 'g')
+        : new RegExp(`${escaped(root)}/`, 'g');
+    return text.replace(re, '');
+}
+
+/** Desktop: the workspace-relative path of a file change (folder dimmed); click previews it. */
+function DesktopFileChangeName({ path, diff }: { path: string; diff?: string }) {
+    const workspace = useSelector(selectCurrentWorkspace);
+    const mac = useSelector(selectDesktop)?.platform === 'mac';
+    const workbench = useWorkbench();
+    const { dir, name } = splitPath(relativeToWorkspace(path, workspace?.path));
+    const open = (e: React.MouseEvent | React.KeyboardEvent) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const line = firstChangedLine(diff);
+        if (e.ctrlKey || e.metaKey || !workbench.available) openInEditor(path, line);
+        else workbench.previewFile(path, line);
+    };
+    return (
+        <button
+            type="button"
+            className="file-change-name d-file-change-name"
+            title={`${dir}${name} — preview (${mac ? '⌘' : 'Ctrl'}+click opens it)`}
+            onClick={open}
+        >
+            <span className="dir">{dir}</span><span className="nm">{name}</span>
+        </button>
+    );
+}
+
 function FileChangeHeader({ props, dispatch }: { props: Props, dispatch: EcaDispatch }) {
-    const { path, linesAdded, linesRemoved } = props.details as FileChangeDetails;
+    const { path, linesAdded, linesRemoved, diff } = props.details as FileChangeDetails;
     const fileName = pathBasename(path);
     // Desktop: the side panel lists the chat's changes (no-op elsewhere).
     const workbench = useWorkbench();
@@ -326,7 +403,12 @@ function FileChangeHeader({ props, dispatch }: { props: Props, dispatch: EcaDisp
 
     return (
         <>
-            <span className="file-change-name" onClick={openFile}>{fileName}</span>
+            {isDesktop()
+                ? <>
+                    <span className="d-tool-verb">{fileChangeVerb(props.name, props.status)}</span>
+                    <DesktopFileChangeName path={path} diff={diff} />
+                </>
+                : <span className="file-change-name" onClick={openFile}>{fileName}</span>}
             <span className="file-change-lines-added">+{linesAdded}</span>
             <span className="file-change-lines-removed">-{linesRemoved}</span>
             {props.totalTimeMs && <ChatTime ms={props.totalTimeMs} />}
@@ -360,7 +442,7 @@ function FileChangeBody({ props }: { props: Props }) {
                 pinId={props.toolCallId}
                 lineNumbers={false}
                 look="chat"
-                caption={<><span>Tool: </span><span>{props.name}</span></>}
+                caption={<DesktopFileChangeName path={path} diff={diff} />}
             />
         );
     }
