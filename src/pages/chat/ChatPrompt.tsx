@@ -466,7 +466,8 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 text: `It’s ${formatMB(size)}; images up to ${formatMB(MAX_PASTED_IMAGE_BYTES)} can be attached.`, timeout: 7000,
             });
         };
-        if (file.size > MAX_PASTED_IMAGE_BYTES) {
+        // Desktop refuses those (and says so); other hosts decide themselves.
+        if (isDesktop() && file.size > MAX_PASTED_IMAGE_BYTES) {
             refuse(file.size);
             return;
         }
@@ -485,6 +486,7 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                     return;
                 }
                 if (result?.error) {
+                    console.warn('Pasted image not attached:', result.error);
                     desktopAction('toast', { kind: 'danger', icon: 'alertCircle', title: 'Image not attached', text: 'It couldn’t be saved for the chat.', timeout: 7000 });
                     return;
                 }
