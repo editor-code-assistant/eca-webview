@@ -183,3 +183,21 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+.resume-picker-row-agent {
+    flex-shrink: 0;
+}
+
+// A chat still running a prompt, e.g. from another client.
+.resume-picker-row-running {
+    color: var(--eca-warning-fg, #cca700);
+}
+
+// The chat's flags, in the colour of the flag banners in chats.
+.resume-picker-row-flags {
+    color: var(--eca-warning-message-fg, #cca700);
+    font-size: 0.8em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

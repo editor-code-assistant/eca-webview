@@ -3,23 +3,30 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ChatSummary } from "../../protocol";
 import { useEcaDispatch } from "../../redux/store";
 import { openChat } from "../../redux/thunks/chat";
-import { relativeTime } from "../../util";
+import { chatDetails, chatTitles } from "../../resume";
 import './ChatResumePicker.scss';
 
 interface ChatResumePickerProps {
+    /** The chats to offer, those open in a tab left out. */
     chats: ChatSummary[];
     /**
-     * The empty placeholder the user clicked "Resume" from. When the
-     * resume succeeds this chat is dropped from the tab list so the
-     * user doesn't end up with the welcome view AND the resumed chat
-     * side by side. Pass `undefined` if there's nothing to clean up.
+     * The chat the user opened the picker from. When the resume
+     * succeeds and it's an empty placeholder, it is dropped from the
+     * tab list so the user doesn't end up with the welcome view AND the
+     * resumed chat side by side (`beginResume` keeps a chat with
+     * messages). Pass `undefined` if there's nothing to clean up.
      */
     originatingChatId?: string;
+    /** The filter the picker starts with: the text after `/resume`. */
+    initialQuery?: string;
     onClose: () => void;
 }
 
 /**
- * Modal overlay listing every resumable chat. Picks one of:
+ * Modal overlay listing the chats to resume, those not open in a tab,
+ * each telling, as in eca-emacs and eca-cli, when it was last active,
+ * its prompts, agent and model, whether it runs or is an inline chat,
+ * and its flags. Picks one of:
  *   - search (substring on title)
  *   - keyboard navigation (↑/↓/Enter/Esc)
  *   - mouse click
@@ -39,50 +46,29 @@ interface ChatResumePickerProps {
  *      wide toast/banner would be a worthwhile follow-up for the
  *      `{found: false}` edge case.
  */
-export function ChatResumePicker({ chats, originatingChatId, onClose }: ChatResumePickerProps) {
+export function ChatResumePicker({ chats, originatingChatId, initialQuery, onClose }: ChatResumePickerProps) {
     const dispatch = useEcaDispatch();
-    const [search, setSearch] = useState('');
+    const [search, setSearch] = useState(initialQuery ?? '');
     const [selectedIndex, setSelectedIndex] = useState(0);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
 
-    // Duplicate-title disambiguation. Append a relative-time suffix
-    // to EVERY entry whose title collides — including the first
-    // occurrence (fixing the off-by-one in the eca-emacs implementation
-    // where the first dup kept the bare title and only second+ dups
-    // got the suffix, leaving two identical-looking rows).
-    const titleCounts = useMemo(() => {
-        const counts: Record<string, number> = {};
-        for (const c of chats) {
-            const t = c.title ?? '(Untitled)';
-            counts[t] = (counts[t] ?? 0) + 1;
-        }
-        return counts;
+    // Each chat with its unique title, as eca-emacs and eca-cli tell
+    // them apart: a title several chats share gets the date its chat
+    // started, every one of them, never an id. The relative time is in
+    // the details line already.
+    const rows = useMemo(() => {
+        const titles = chatTitles(chats);
+        return chats.map((chat, i) => ({ chat, title: titles[i], details: chatDetails(chat) }));
     }, [chats]);
-
-    const displayTitle = (c: ChatSummary) => {
-        const t = c.title ?? '(Untitled)';
-        if ((titleCounts[t] ?? 0) > 1) {
-            // Disambiguate same-titled chats by appending the relative
-            // time — much friendlier than an opaque id suffix. Falls
-            // back to the short id if neither timestamp is available
-            // (legacy rows that pre-date persistence).
-            const ts = c.updatedAt ?? c.createdAt;
-            const suffix = ts != null && Number.isFinite(ts)
-                ? relativeTime(ts)
-                : (c.id.length > 8 ? c.id.slice(-8) : c.id);
-            return `${t} · ${suffix}`;
-        }
-        return t;
-    };
 
     // Apply the title substring filter to the full list. Stable order
     // (already updatedAt-desc from the server) is preserved.
     const filtered = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (!q) return chats;
-        return chats.filter(c => (c.title ?? '').toLowerCase().includes(q));
-    }, [chats, search]);
+        if (!q) return rows;
+        return rows.filter(r => r.title.toLowerCase().includes(q));
+    }, [rows, search]);
 
     // Snap selection back to a valid index whenever the filtered list
     // shrinks (e.g. user typed a more restrictive query).
@@ -152,7 +138,7 @@ export function ChatResumePicker({ chats, originatingChatId, onClose }: ChatResu
         if (e.key === 'Enter') {
             e.preventDefault();
             const target = filtered[selectedIndex];
-            if (target) resume(target);
+            if (target) resume(target.chat);
             return;
         }
     };
@@ -216,24 +202,28 @@ export function ChatResumePicker({ chats, originatingChatId, onClose }: ChatResu
                                 {chats.length === 0 ? 'No previous chats' : 'No chats match your filter'}
                             </div>
                         ) : (
-                            filtered.map((c, i) => (
+                            filtered.map(({ chat, title, details }, i) => (
                                 <div
-                                    key={c.id}
+                                    key={chat.id}
                                     data-index={i}
                                     className={`resume-picker-row${i === selectedIndex ? ' selected' : ''}`}
                                     role="option"
                                     aria-selected={i === selectedIndex}
                                     onMouseEnter={() => setSelectedIndex(i)}
-                                    onClick={() => resume(c)}
+                                    onClick={() => resume(chat)}
                                 >
-                                    <div className="resume-picker-row-title">{displayTitle(c)}</div>
+                                    <div className="resume-picker-row-title">{title}</div>
                                     <div className="resume-picker-row-meta">
-                                        {c.model && <span className="resume-picker-row-model">{c.model}</span>}
-                                        <span>{c.messageCount} {c.messageCount === 1 ? 'message' : 'messages'}</span>
-                                        {(c.updatedAt ?? c.createdAt) && (
-                                            <span>{relativeTime(c.updatedAt ?? c.createdAt)}</span>
-                                        )}
+                                        {details.time && <span>{details.time}</span>}
+                                        {details.count && <span>{details.count}</span>}
+                                        {details.agent && <span className="resume-picker-row-agent">{details.agent}</span>}
+                                        {details.model && <span className="resume-picker-row-model">{details.model}</span>}
+                                        {details.running && <span className="resume-picker-row-running">running</span>}
+                                        {details.inline && <span>inline</span>}
                                     </div>
+                                    {details.flags.length > 0 && (
+                                        <div className="resume-picker-row-flags">🚩 {details.flags.join(', ')}</div>
+                                    )}
                                 </div>
                             ))
                         )}

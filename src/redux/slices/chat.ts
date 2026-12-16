@@ -342,6 +342,12 @@ interface ChatState {
      * but empty" (hide the resume hint permanently).
      */
     resumableChats?: ChatSummary[],
+    /**
+     * Whether the host lists chats (`chat/list`), known once the
+     * `listChats` thunk ran: eca-web's remote API doesn't, so there
+     * `/resume` stays the server's command (see resume.ts).
+     */
+    chatListSupported?: boolean,
 }
 
 const getCurrentChat = (state: ChatState): Chat => {
@@ -1423,6 +1429,9 @@ export const chatSlice = createSlice({
         setResumableChats: (state, action) => {
             state.resumableChats = action.payload as ChatSummary[];
         },
+        setChatListSupported: (state, action) => {
+            state.chatListSupported = action.payload as boolean;
+        },
         clearResumableChats: (state) => {
             state.resumableChats = undefined;
         },
@@ -1549,6 +1558,7 @@ export const {
     clearPendingQuestion,
     answerPendingQuestion,
     setResumableChats,
+    setChatListSupported,
     clearResumableChats,
     beginResume,
     rollbackResume,

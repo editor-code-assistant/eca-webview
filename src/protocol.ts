@@ -703,10 +703,19 @@ export interface ChatSummary {
     id: string;
     title?: string;
     status: string;
+    /** Messages of every role, tool calls and reasoning included. */
     messageCount: number;
     createdAt?: number;
     updatedAt?: number;
     model?: string;
+    // From ECA servers newer than 0.180.0:
+    agent?: string;
+    /** User messages, roughly the chat's prompts. */
+    userMessageCount?: number;
+    /** The names of the chat's flags, in history order. */
+    flags?: string[];
+    /** Set for chats created via `chat/inlinePrompt`. */
+    kind?: 'inline';
 }
 
 export interface ChatListResponse {

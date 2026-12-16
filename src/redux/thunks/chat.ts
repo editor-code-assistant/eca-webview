@@ -5,7 +5,7 @@ import { setAsideChat } from "../slices/desktop";
 import { webviewSend, webviewSendAndGet } from "../../hooks";
 import { getImagePreview, removeImagePreview } from "../../imagePreviews";
 import { ChatContentReceivedParams, ChatContext, ChatHistoryMeta, ChatSummary, ChatTruncatedParams } from "../../protocol";
-import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, dismissPlanReady, endReplay, enqueuePendingPrompt, ensureChat, incRequestId, lastIndexOfMessage, markPromptSent, markStopRequested, prependHistory, queuedPrompt, removeContexts, removeFlagMessage, removePendingPrompt, rollbackResume, setChatSelection, setHistoryLoading, setPrefillPrompt, setQueuePaused, setResumableChats, setSteerMessage, truncateMessages } from "../slices/chat";
+import { beginReplay, beginResume, clearPendingQuestion, clearSteerMessage, ChatPreContext, CursorFocus, dismissPlanReady, endReplay, enqueuePendingPrompt, ensureChat, incRequestId, lastIndexOfMessage, markPromptSent, markStopRequested, prependHistory, queuedPrompt, removeContexts, removeFlagMessage, removePendingPrompt, rollbackResume, setChatListSupported, setChatSelection, setHistoryLoading, setPrefillPrompt, setQueuePaused, setResumableChats, setSteerMessage, truncateMessages } from "../slices/chat";
 import type { State, ThunkApiType } from "../store";
 
 function refineContext(context: ChatPreContext, cursorFocus?: CursorFocus): ChatContext | null {
@@ -291,29 +291,36 @@ export const cancelQuestion = createAsyncThunk<void, { chatId: string }, ThunkAp
  *
  * On any RPC failure the cache is set to an empty array so the hint
  * stays hidden — better than leaving the user staring at a broken
- * "Resume" affordance that does nothing.
+ * "Resume" affordance that does nothing — and the thunk resolves to
+ * `null`, telling `/resume` the host can't list chats (eca-web's
+ * remote API has no `chat/list`), so it goes to the server instead.
  */
-export const listChats = createAsyncThunk<ChatSummary[], void, ThunkApiType>(
+export const listChats = createAsyncThunk<ChatSummary[] | null, void, ThunkApiType>(
     "chat/list",
     async (_, { dispatch }) => {
         try {
-            const result = await webviewSendAndGet('chat/list', { limit: 100, sortBy: 'updatedAt' });
+            // All of them, as eca-emacs and eca-cli list them: the
+            // picker filters by title, so older chats stay findable.
+            const result = await webviewSendAndGet('chat/list', { sortBy: 'updatedAt' });
             if (!result || result.error) {
                 if (result?.error) {
                     console.error('chat/list failed:', result.error);
                 }
                 dispatch(setResumableChats([]));
-                return [];
+                dispatch(setChatListSupported(false));
+                return null;
             }
             const chats: ChatSummary[] = ((result.chats ?? []) as ChatSummary[]).filter(
                 (c) => c.id && !c.id.startsWith('subagent-'),
             );
             dispatch(setResumableChats(chats));
+            dispatch(setChatListSupported(true));
             return chats;
         } catch (err) {
             console.error('chat/list error:', err);
             dispatch(setResumableChats([]));
-            return [];
+            dispatch(setChatListSupported(false));
+            return null;
         }
     }
 );

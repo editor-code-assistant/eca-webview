@@ -1,10 +1,11 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { useSelector } from "react-redux";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { shallowEqual, useSelector } from "react-redux";
 import { AnimatePresence, motion } from "framer-motion";
 import { SyncLoader } from "react-spinners";
 import { useStickyString, useWebviewListener, webviewSend, webviewSendAndGet } from "../../hooks";
 import { State, useEcaDispatch } from "../../redux/store";
-import { answerQuestion, cancelQuestion, listChats, queuePrompt, sendPrompt, sendQueuedPrompt, steerPrompt, steerPromptRemove, stopPrompt } from "../../redux/thunks/chat";
+import { answerQuestion, cancelQuestion, listChats, openChat, queuePrompt, sendPrompt, sendQueuedPrompt, steerPrompt, steerPromptRemove, stopPrompt } from "../../redux/thunks/chat";
+import { isLatest, parseResumeCommand, resumableChats as notOpenChats } from "../../resume";
 import { addContext, clearPrefillPrompt, pushPromptHistory, QueuedPrompt, removeContexts, setChatSelection, setPromptDraft, setSteerMessage } from "../../redux/slices/chat";
 import { selectInitProgressString } from "../../redux/slices/server";
 import { SelectBox } from "../components/SelectBox";
@@ -107,9 +108,17 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     // immediately without a second RPC roundtrip. We refetch whenever
     // we land in a new empty chat to keep `relativeTime()` honest.
     const [resumePickerOpen, setResumePickerOpen] = useState(false);
+    // What `/resume <text>` typed after it, filtering the picker.
+    const [resumeQuery, setResumeQuery] = useState('');
     const chatIsEmpty = useSelector((state: State) => !!state.chat.chats[chatId]?.isEmpty);
     const chatMessagesEmpty = useSelector((state: State) => (state.chat.chats[chatId]?.messages?.length ?? 0) === 0);
-    const resumableChats = useSelector((state: State) => state.chat.resumableChats);
+    const listedChats = useSelector((state: State) => state.chat.resumableChats);
+    // Chats open in a tab, the current one included, aren't offered:
+    // the picker resumes the others, as in eca-emacs.
+    const openChatIds = useSelector((state: State) => Object.keys(state.chat.chats), shallowEqual);
+    const resumableChats = useMemo(
+        () => listedChats && notOpenChats(listedChats, openChatIds),
+        [listedChats, openChatIds]);
     const isResumableSlot = chatIsEmpty && chatMessagesEmpty;
     // Desktop lists the workspace's chats on the new-chat screen instead.
     const showResumeHint = !desktop && enabled && isResumableSlot && !currentProgress && (resumableChats?.length ?? 0) > 0;
@@ -182,6 +191,56 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
         dispatch(sendQueuedPrompt({ chatId }));
     }, [enabled, selectedAgent, chatId]);
 
+    // Send `prompt` to the chat, or steer the running prompt with it.
+    const sendOrSteer = (prompt: string) => {
+        if (!selectedAgent) return;
+        if (loading) {
+            dispatch(steerPrompt({ chatId, message: prompt }));
+            dispatch(setSteerMessage({ chatId, message: prompt }));
+        } else {
+            dispatch(sendPrompt({ prompt: prompt, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
+        }
+    };
+
+    // `/resume` (see resume.ts): the resume picker on a fresh list of
+    // the chats, filtered by the text typed after it, or `latest` to
+    // resume the most recent one right away. This chat, when it's an
+    // empty placeholder, closes once a chat is resumed (`beginResume`).
+    // A host that can't list chats (eca-web) gets the server's
+    // `/resume` instead, `fallback` sending the prompt as typed.
+    const resumeFromCommand = async (query: string | undefined, fallback: () => void) => {
+        const listed = await dispatch(listChats()).unwrap();
+        if (listed === null) {
+            fallback();
+            return;
+        }
+        const candidates = notOpenChats(listed, openChatIds);
+        if (isLatest(query) && candidates.length > 0) {
+            const latest = candidates[0];
+            dispatch(openChat({ chatId: latest.id, originatingChatId: chatId, title: latest.title }))
+                .unwrap()
+                .catch((err) => console.error('Failed to resume chat:', err));
+            return;
+        }
+        setResumeQuery(isLatest(query) ? '' : (query ?? ''));
+        setResumePickerOpen(true);
+    };
+
+    // A prompt that is the `/resume` command runs on the client, also
+    // while a prompt runs, instead of being sent or steered into it
+    // (see `resumeFromCommand` for `fallback`). Returns whether it was
+    // one.
+    const runResumeCommand = (prompt: string, fallback: () => void): boolean => {
+        const resume = parseResumeCommand(prompt);
+        if (!resume) return false;
+        dispatch(pushPromptHistory(prompt));
+        setHistoryIndex(-1);
+        setDraftPrompt('');
+        setPromptValue('');
+        resumeFromCommand(resume.query, fallback);
+        return true;
+    };
+
     const sendPromptValue = () => {
         const prompt = promptValue.trim();
         if (!prompt || inputCompleting) return;
@@ -193,22 +252,23 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
             return;
         }
 
+        if (runResumeCommand(prompt, () => sendOrSteer(prompt))) return;
+
         if (selectedAgent) {
             dispatch(pushPromptHistory(prompt));
             setHistoryIndex(-1);
             setDraftPrompt('');
-            if (loading) {
-                dispatch(steerPrompt({ chatId, message: prompt }));
-                dispatch(setSteerMessage({ chatId, message: prompt }));
-            } else {
-                dispatch(sendPrompt({ prompt: prompt, chatId, model: selectedModel, agent: selectedAgent, variant: selectedVariant }));
-            }
+            sendOrSteer(prompt);
             setPromptValue('')
         }
     }
 
     const queuePromptValue = () => {
         const prompt = promptValue.trim();
+        if (prompt && loading && !inputCompleting
+            && runResumeCommand(prompt, () => dispatch(queuePrompt({ chatId, prompt })))) {
+            return;
+        }
         if (prompt && loading && !inputCompleting) {
             dispatch(pushPromptHistory(prompt));
             setHistoryIndex(-1);
@@ -224,6 +284,11 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
     const stopAndSend = () => {
         const prompt = promptValue.trim();
         if (!prompt || inputCompleting || !loading) return;
+        // `/resume` opens the picker, the turn going on.
+        if (runResumeCommand(prompt, () => {
+            setSendAfterStop(prompt);
+            dispatch(stopPrompt({ chatId }));
+        })) return;
         dispatch(pushPromptHistory(prompt));
         setHistoryIndex(-1);
         setDraftPrompt('');
@@ -779,7 +844,11 @@ export const ChatPrompt = memo(({ chatId, enabled, heroMode }: ChatPromptProps) 
                 <ChatResumePicker
                     chats={resumableChats}
                     originatingChatId={chatId}
-                    onClose={() => setResumePickerOpen(false)}
+                    initialQuery={resumeQuery}
+                    onClose={() => {
+                        setResumePickerOpen(false);
+                        setResumeQuery('');
+                    }}
                 />
             )}
             <ChatContexts enabled={enabled} chatId={chatId} onCommands={desktop ? openCommands : undefined} />

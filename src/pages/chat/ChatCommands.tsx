@@ -1,10 +1,11 @@
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { TooltipRefProps } from "react-tooltip";
 import { isDesktop } from "../../desktop/link";
 import { ChatCommand } from "../../protocol";
 import { State, useEcaDispatch } from "../../redux/store";
 import { queryCommands } from "../../redux/thunks/chat";
+import { asClientCommand } from "../../resume";
 import { ToolTip } from "../components/ToolTip";
 import './ChatCommands.scss';
 import './ChatContexts.scss';
@@ -42,7 +43,14 @@ export const ChatCommands = memo(({ chatId, input, onCommandSelected, onCompleti
     const openPopupRef = useRef<TooltipRefProps>(null);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [show, setShow] = useState(false);
-    const commands = useSelector((state: State) => state.chat.commands);
+    const serverCommands = useSelector((state: State) => state.chat.commands);
+    // `/resume` runs on the client where the host lists chats (see
+    // resume.ts): without the server's arguments, which picking it
+    // would ask for, and with the client's description.
+    const clientResume = useSelector((state: State) => state.chat.chatListSupported !== false);
+    const commands = useMemo(
+        () => clientResume ? serverCommands?.map(asClientCommand) : serverCommands,
+        [serverCommands, clientResume]);
 
     const promptValue = input?.value;
     const query = promptValue?.substring(1) || '';
