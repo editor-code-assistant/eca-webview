@@ -63,6 +63,8 @@ export interface DesktopPrefs {
     serverBinaryPath?: string;
     resolveShellEnv?: boolean;
     shellEnvResolutionTimeoutMs?: number;
+    /** Send the app's PID on `initialize`, so the server exits with it. Unset = on. */
+    sendProcessId?: boolean;
     [key: string]: unknown;
 }
 

@@ -41,7 +41,7 @@ const NAV: Array<{ group: string } | NavItem> = [
     { id: 'mcps', label: 'MCP servers', icon: 'plug', keywords: 'tools servers add remove oauth' },
     { group: 'ECA server' },
     { id: 'workspaces', label: 'Workspaces', icon: 'folder', keywords: 'sessions servers sleep wake remove projects folders recent' },
-    { id: 'server', label: 'Server', icon: 'server', keywords: 'binary path version update shell environment env path timeout restart' },
+    { id: 'server', label: 'Server', icon: 'server', keywords: 'binary path version update shell environment env path timeout restart process id pid sandbox docker podman container' },
     { id: 'jobs', label: 'Background jobs', icon: 'zap', keywords: 'processes shell running' },
     { id: 'logs', label: 'Logs', icon: 'scroll', keywords: 'debug errors troubleshooting' },
     { id: 'config', label: 'Config file', icon: 'code', keywords: 'json global config.json rules approval tool' },

@@ -704,7 +704,13 @@ export function ServerSection() {
                         <button type="button" className="d-btn sm" onClick={() => desktopAction('pickServerBinary')}>Browse…</button>
                         {custom && <button type="button" className="d-btn sm ghost" onClick={() => setPrefs({ serverBinaryPath: '' })}>Clear</button>}
                     </Row>
-                    <Row title="Restart every running server" desc="Applies server binary and environment changes.">
+                    <Row
+                        title="Send process ID"
+                        desc="Lets the server exit along with ECA Desktop. Turn off when your custom binary runs it in a sandbox that hides host processes (Docker, Podman), where it would stop right after starting."
+                    >
+                        <Switch on={p.sendProcessId ?? true} label="Send process ID" onChange={(on) => setPrefs({ sendProcessId: on })} />
+                    </Row>
+                    <Row title="Restart every running server" desc="Applies server binary, process ID and environment changes.">
                         <button type="button" className="d-btn sm" onClick={() => desktopAction('restartAll')}>
                             <DesktopIcon name="refresh" size={13} />Restart all
                         </button>
